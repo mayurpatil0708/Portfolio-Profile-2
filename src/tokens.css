@@ -1,0 +1,36 @@
+:root {
+  /* Palette: Deep Charcoal, Warm Ivory, Graphite, Signal Vermilion, Steel Blue */
+  --ink-black: #101110;
+  --graphite: #1B1D1A;
+  --graphite-edge: #2B2D29;
+  --warm-white: #F2F0E9;
+  --ash-muted: #A9A69E;
+
+  /* Warm Ivory Drafting Surfaces */
+  --paper: #F2EFE7;
+  --paper-raised: #F8F6F0;
+  --paper-sunken: #E6E2D8;
+  --paper-ink: #1D1E1A;
+  --paper-muted: #56564E;
+  --paper-rule: #D0CCC0;
+
+  /* Signal & Zone Accents */
+  --vermilion: #FF6747;
+  --vermilion-dark: #C43E22;
+  --steel: #6889A8;
+  --steel-dark: #33577A;
+
+  /* Typography */
+  --font-display: 'Kanit', sans-serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Layout Rhythm */
+  --atlas-max: 1440px;
+  --atlas-gutter: clamp(1.125rem, 4vw, 4rem);
+  --header-height: 60px;
+
+  /* Motion */
+  --motion-feedback: 150ms;
+  --ease-atlas: cubic-bezier(0.22, 1, 0.36, 1);
+}

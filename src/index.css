@@ -1,0 +1,117 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--ink-black);
+    color: var(--warm-white);
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--header-height) + 24px);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--ink-black);
+    color: var(--warm-white);
+    overflow-x: clip;
+  }
+
+  #root {
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  summary {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: var(--vermilion);
+    color: var(--ink-black);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--vermilion);
+    outline-offset: 3px;
+  }
+
+  .surface-paper :focus-visible {
+    outline-color: var(--vermilion-dark);
+  }
+}
+
+.atlas-container {
+  width: 100%;
+  max-width: var(--atlas-max);
+  margin-inline: auto;
+  padding-inline: var(--atlas-gutter);
+}
+
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: -6rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  background: var(--vermilion);
+  color: var(--ink-black);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: top var(--motion-feedback) var(--ease-atlas);
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* Editorial prose rhythm (17-20px desktop, 16-18px mobile, 60-70ch measure) */
+.atlas-prose {
+  font-family: var(--font-sans);
+  font-size: clamp(1rem, 1.15vw, 1.1875rem);
+  line-height: 1.65;
+  max-width: 65ch;
+  color: var(--paper-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body,
+  #root,
+  .surface-paper {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  header,
+  .skip-link,
+  canvas,
+  button {
+    display: none !important;
+  }
+
+  a {
+    color: #111111 !important;
+    text-decoration: underline;
+  }
+}

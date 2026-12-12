@@ -9,7 +9,7 @@ import {
 } from '../data/profile'
 
 interface AboutSectionProps {
-  onOpenProject: (slug: string, node?: string) => void
+  onOpenProject: (slug: string, node?: string, initiatorKey?: string) => void
 }
 
 export function AboutSection({ onOpenProject }: AboutSectionProps) {
@@ -54,10 +54,15 @@ export function AboutSection({ onOpenProject }: AboutSectionProps) {
                     {entry.targetProjectSlug && (
                       <a
                         href={`/work/${entry.targetProjectSlug}${entry.targetNode ? `?node=${entry.targetNode}` : ''}`}
+                        data-case-link={`about-${entry.targetProjectSlug}-${entry.targetNode ?? 'root'}`}
                         onClick={(e) => {
                           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
                           e.preventDefault()
-                          onOpenProject(entry.targetProjectSlug!, entry.targetNode)
+                          onOpenProject(
+                            entry.targetProjectSlug!,
+                            entry.targetNode,
+                            `about-${entry.targetProjectSlug}-${entry.targetNode ?? 'root'}`,
+                          )
                         }}
                         className="inline-flex items-center gap-0.5 font-medium text-[var(--vermilion-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
                       >

@@ -22,6 +22,23 @@ export interface EvidenceArtifact {
   sourceUrl: string
 }
 
+export interface ProjectBrief {
+  whatIBuilt: string
+  personalContribution: string
+  proofLabel: string
+  proofNode: string
+  proofHref: string
+}
+
+export interface EngineeringNote {
+  anchorId: string
+  title: string
+  paragraphs: string[]
+  relatedNode: string
+  relatedNodeLabel: string
+  sources: Array<{ label: string; url: string }>
+}
+
 export interface ProjectRecord {
   slug: string
   title: string
@@ -32,6 +49,8 @@ export interface ProjectRecord {
   architectureCaption: string
   diagramAltText: string
   repoUrl: string
+  brief: ProjectBrief
+  engineeringNote: EngineeringNote
   caseStudy: {
     summary: string
     problem: string
@@ -57,6 +76,40 @@ export const PROJECTS: ProjectRecord[] = [
     diagramAltText:
       'Pipeline illustration showing a continuous vermilion path from GitHub commit through Jenkins CI, SonarQube Quality Gate, Docker container build, and Amazon EKS workload. Separate branches depict OWASP Dependency-Check and Trivy filesystem/image reports plus out-of-band Prometheus and Grafana monitoring.',
     repoUrl: 'https://github.com/mayurpatil0708/devsecops-netflix',
+    brief: {
+      whatIBuilt:
+        'A Jenkins CI/CD release pipeline packaging a React app into a two-stage Alpine Nginx container and deploying it onto Amazon EKS.',
+      personalContribution:
+        'Separated `EKS_TERRAFORM/` provisioning from Jenkins app stages, wired SonarQube gating, OWASP/Trivy reports, and out-of-band Prometheus/Grafana monitoring.',
+      proofLabel: 'Inspect Kubernetes/deployment.yml',
+      proofNode: 'eks',
+      proofHref: '/work/devsecops-on-eks?node=eks',
+    },
+    engineeringNote: {
+      anchorId: 'engineering-note',
+      title: 'Why I separated cluster provisioning from application releases',
+      paragraphs: [
+        'In this repository, `EKS_TERRAFORM/` runs inside its own parameterized Jenkins pipeline (`apply` / `destroy`) backed by remote S3 state, whereas every application commit triggers checkout, SonarQube `/sonarqube-webhook/` gating, OWASP and Trivy scan reports, the two-stage Docker build, and `kubectl apply` against `Kubernetes/deployment.yml`.',
+        'Separating the two lifecycles makes cluster IAM roles (`AmazonEKSClusterPolicy`, `AmazonEKSWorkerNodePolicy`) and the `Node-cloud` `t2.medium` worker group safer to govern because ordinary frontend commits never invoke `terraform apply`. It also clarifies failure attribution: CI checks either pass the quality gate and ship a container or halt without risking cluster state.',
+        'The trade-off is maintaining two pipelines and remembering to provision the cluster before running application deployments, which is manageable here because cluster topology changes far less frequently than application code.',
+      ],
+      relatedNode: 'terraform',
+      relatedNodeLabel: 'Terraform provisioner node',
+      sources: [
+        {
+          label: 'EKS_TERRAFORM/main.tf',
+          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/EKS_TERRAFORM/main.tf',
+        },
+        {
+          label: 'Kubernetes/deployment.yml',
+          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/Kubernetes/deployment.yml',
+        },
+        {
+          label: 'README.md (CI & Quality Gate)',
+          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/README.md#step-8--ci-pipeline-build--quality-gate',
+        },
+      ],
+    },
     caseStudy: {
       summary:
         'An end-to-end containerized delivery setup separating Terraform EKS provisioning from Jenkins build stages, quality gating, vulnerability reporting, and Prometheus/Grafana telemetry.',
@@ -149,6 +202,40 @@ export const PROJECTS: ProjectRecord[] = [
     diagramAltText:
       'Full-width AWS VPC 192.168.0.0/16 cutaway spanning Availability Zone A and Availability Zone B, tracing the user request from Internet through External ALB, private NGINX Web Tier, Internal ALB, private Node.js App Tier, and isolated Amazon RDS MySQL.',
     repoUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation',
+    brief: {
+      whatIBuilt:
+        'A multi-AZ three-tier AWS VPC (`192.168.0.0/16`) isolating NGINX web servers, Node.js API workers, and RDS MySQL behind dual load balancers.',
+      personalContribution:
+        'Segmented 8 `/24` subnets across two AZs, wrote EC2 bootstrap/NGINX proxy scripts (`web-tier-user-data.txt`), and wired SSM-backed CodePipeline/CodeDeploy flows.',
+      proofLabel: 'Inspect RDS & subnet boundary',
+      proofNode: 'rds',
+      proofHref: '/work/three-tier-aws?node=rds',
+    },
+    engineeringNote: {
+      anchorId: 'engineering-note',
+      title: 'Why I kept the database outside the public request path',
+      paragraphs: [
+        'Only the External ALB sits in the internet-routed public subnets (`192.168.1.0/24`, `192.168.2.0/24`). Incoming browser requests stop at private NGINX web instances (`192.168.3.0/24`, `192.168.4.0/24`), which forward `/api/` calls inward to a private Internal ALB that reaches the Node.js Express tier (`192.168.5.0/24`, `192.168.6.0/24`).',
+        'Amazon RDS MySQL resides in dedicated database subnets (`192.168.7.0/24`, `192.168.8.0/24`) with no public accessibility and a Security Group allowing port `3306` exclusively from the App Tier. That boundary is established by the VPC subnet/Security Group design and AWS console captures (`Screenshots/`), whereas application files such as `backend/configs/db.js` only demonstrate client connection configuration.',
+        'The trade-off is extra hop configuration—an Internal ALB DNS target in NGINX and NAT Gateways for private outbound updates—in exchange for removing direct database reachability from the public edge.',
+      ],
+      relatedNode: 'rds',
+      relatedNodeLabel: 'Isolated RDS boundary node',
+      sources: [
+        {
+          label: 'README.md (Networking & Security Design)',
+          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/README.md#-networking-design',
+        },
+        {
+          label: 'web-tier-user-data.txt',
+          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/web-tier-user-data.txt#L53-L80',
+        },
+        {
+          label: 'Screenshots/ (VPC & ALB captures)',
+          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/cd9af31fed647460a76e28ce7a2f5fb79549de29/Screenshots',
+        },
+      ],
+    },
     caseStudy: {
       summary:
         'A multi-AZ three-tier AWS network and CI/CD layout isolating React/NGINX presentation, Node.js/Express application logic, and MySQL persistence behind dual load balancers and Security Group chaining.',

@@ -1,78 +1,75 @@
-import { useEffect, useRef } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, FileCode2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  Download,
+  FileCode2,
+  Printer,
+} from 'lucide-react'
+import { getNodeEvidence } from '../data/evidence'
 import { getOtherProject, type ProjectRecord } from '../data/projects'
+import { InlineProse } from './InlineProse'
 import { ProjectDiagram } from './diagrams/ProjectDiagram'
+import type { AwsSectionMode } from './diagrams/AwsVpcSection'
 
 interface CaseStudyPageProps {
   project: ProjectRecord
   selectedNode?: string
+  initialAwsMode?: AwsSectionMode
   onSelectNode: (nodeId: string) => void
+  onChangeAwsMode: (mode: AwsSectionMode) => void
   onBackToWork: () => void
   onOpenProject: (slug: string, node?: string) => void
+  onOpenSheetView: () => void
   onGoContact: () => void
   reducedMotion: boolean
-}
-
-function InlineProse({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g)
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
-          <code
-            key={i}
-            className="border border-[var(--paper-rule)] bg-[var(--paper-raised)] px-1.5 py-0.5 font-mono text-[0.86em] text-[var(--paper-ink)]"
-          >
-            {part.slice(1, -1)}
-          </code>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  )
 }
 
 export function CaseStudyPage({
   project,
   selectedNode,
+  initialAwsMode = 'request',
   onSelectNode,
+  onChangeAwsMode,
   onBackToWork,
   onOpenProject,
+  onOpenSheetView,
   onGoContact,
   reducedMotion,
 }: CaseStudyPageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const diagramRef = useRef<HTMLElement>(null)
+  const [openEvidenceSignal, setOpenEvidenceSignal] = useState(0)
   const otherProject = getOtherProject(project.slug)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
-    if (selectedNode && diagramRef.current) {
-      window.requestAnimationFrame(() => {
-        diagramRef.current?.scrollIntoView({
-          behavior: reducedMotion ? 'auto' : 'smooth',
-          block: 'start',
-        })
-      })
-    } else {
-      headingRef.current?.focus()
-    }
-  }, [project.slug, selectedNode, reducedMotion])
+    setOpenEvidenceSignal(0)
+    headingRef.current?.focus({ preventScroll: true })
+  }, [project.slug])
 
-  const focusDecisionNode = () => {
-    onSelectNode(project.caseStudy.keyDecision.focusNode)
+  const jumpToNode = (nodeId: string, openInspector = false) => {
+    if (project.slug === 'three-tier-aws' && initialAwsMode === 'simulate') {
+      onChangeAwsMode('request')
+    }
+    onSelectNode(nodeId)
+    if (openInspector) setOpenEvidenceSignal((n) => n + 1)
     diagramRef.current?.scrollIntoView({
       behavior: reducedMotion ? 'auto' : 'smooth',
       block: 'start',
     })
   }
 
+  const featuredEvidence = getNodeEvidence(project.slug, project.brief.proofNode)
+
   return (
     <main className="surface-paper min-h-screen bg-[var(--paper)] pb-20 pt-8 text-[var(--paper-ink)] md:pt-12">
       <div className="atlas-container">
-        {/* Top Navigation Bar */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--paper-rule)] pb-4">
+        {/* Top Utility Navigation */}
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--paper-rule)] pb-4">
           <a
             href="/#work"
             onClick={(e) => {
@@ -97,28 +94,77 @@ export function CaseStudyPage({
           </a>
         </div>
 
-        {/* Summary Header */}
-        <header className="mb-10 max-w-[66ch]">
-          <p className="mb-2 font-sans text-[14px] font-medium text-[var(--vermilion-dark)]">
+        {/* A. Project Title & Compact 30-Second Brief */}
+        <motion.header
+          key={project.slug}
+          initial={reducedMotion ? false : { opacity: 0.9, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          className="mb-8"
+        >
+          <p className="mb-2 font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--vermilion-dark)]">
             {project.category}
           </p>
           <h1
             ref={headingRef}
             tabIndex={-1}
             className="font-display font-bold tracking-[-0.03em] text-[var(--paper-ink)] focus:outline-none"
-            style={{ fontSize: 'clamp(2.5rem, 5.4vw, 4.75rem)', lineHeight: 0.94 }}
+            style={{ fontSize: 'clamp(2.4rem, 5.2vw, 4.5rem)', lineHeight: 0.94 }}
           >
             {project.title}
           </h1>
-          <p className="atlas-prose mt-4 text-[var(--paper-muted)]">
-            {project.caseStudy.summary}
-          </p>
-        </header>
 
-        {/* Main Interactive Drawing */}
+          {/* 30-Second Brief (3-column definition list on desktop, stacked on phone) */}
+          <dl className="mt-5 grid grid-cols-1 gap-5 border-y border-[var(--paper-rule)] py-4 md:grid-cols-3 md:gap-8">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--vermilion-dark)]">
+                What I built
+              </dt>
+              <dd className="mt-1.5 font-sans text-[15px] leading-[1.55] text-[var(--paper-ink)]">
+                <InlineProse text={project.brief.whatIBuilt} />
+              </dd>
+            </div>
+
+            <div className="md:border-l md:border-[var(--paper-rule)] md:pl-6">
+              <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--vermilion-dark)]">
+                What I personally implemented
+              </dt>
+              <dd className="mt-1.5 font-sans text-[15px] leading-[1.55] text-[var(--paper-ink)]">
+                <InlineProse text={project.brief.personalContribution} />
+              </dd>
+            </div>
+
+            <div className="md:border-l md:border-[var(--paper-rule)] md:pl-6">
+              <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--vermilion-dark)]">
+                Where to see the proof
+              </dt>
+              <dd className="mt-1.5 font-sans text-[15px] leading-[1.55] text-[var(--paper-muted)]">
+                {featuredEvidence && (
+                  <span className="mb-2 block text-[var(--paper-ink)]">
+                    <InlineProse text={featuredEvidence.establishes} />
+                  </span>
+                )}
+                <a
+                  href={project.brief.proofHref}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                    e.preventDefault()
+                    jumpToNode(project.brief.proofNode, true)
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 font-sans text-[14px] font-medium text-[var(--vermilion-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
+                >
+                  <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {project.brief.proofLabel}
+                </a>
+              </dd>
+            </div>
+          </dl>
+        </motion.header>
+
+        {/* B & C. Main Engineering Drawing, Controls, Contextual Explanation & Inline Evidence */}
         <section
           ref={diagramRef}
-          className="mb-14 border-b border-[var(--paper-rule)] pb-12"
+          className="mb-12 border-b border-[var(--paper-rule)] pb-10"
           aria-label={`${project.title} system drawing`}
         >
           <ProjectDiagram
@@ -126,93 +172,96 @@ export function CaseStudyPage({
             reducedMotion={reducedMotion}
             selectedNode={selectedNode}
             onSelectNode={onSelectNode}
+            allowSimulation={project.slug === 'three-tier-aws'}
+            awsMode={initialAwsMode}
+            onAwsModeChange={onChangeAwsMode}
+            showEvidenceInspector={true}
+            initialEvidenceOpen={openEvidenceSignal > 0}
+            showSheetDownload={project.slug === 'three-tier-aws'}
+            onOpenSheetView={onOpenSheetView}
           />
         </section>
 
-        {/* Four Editorial Questions (60–70ch reading column) */}
+        {/* D. Engineering Note + Supporting Case-Study Context (60–68ch measure) */}
         <div className="max-w-[66ch] space-y-12">
-          {/* 1. What problem did I solve? */}
-          <section aria-labelledby="q1-problem">
-            <h2
-              id="q1-problem"
-              className="mb-3 font-display text-[28px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
-            >
-              What problem did I solve?
-            </h2>
-            <p className="atlas-prose">
-              <InlineProse text={project.caseStudy.problem} />
-            </p>
-          </section>
-
-          {/* 2. What did I personally build? */}
+          {/* D. Engineering Note (100–150 words) */}
           <section
-            className="border-t border-[var(--paper-rule)] pt-10"
-            aria-labelledby="q2-build"
+            id={project.engineeringNote.anchorId}
+            aria-labelledby="engineering-note-heading"
+            className="border-l-2 border-[var(--vermilion-dark)] bg-[var(--paper-raised)] p-5 sm:p-6"
           >
+            <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--vermilion-dark)]">
+              Engineering Note
+            </p>
             <h2
-              id="q2-build"
-              className="mb-4 font-display text-[28px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
+              id="engineering-note-heading"
+              className="font-display text-[26px] font-bold leading-[1.1] tracking-[-0.02em] text-[var(--paper-ink)] sm:text-[28px]"
             >
-              What did I personally build?
+              {project.engineeringNote.title}
             </h2>
-            <div className="space-y-4">
-              {project.caseStudy.personalBuild.map((para, i) => (
-                <p key={i} className="atlas-prose">
+
+            <div className="mt-4 space-y-3.5">
+              {project.engineeringNote.paragraphs.map((para, idx) => (
+                <p key={idx} className="atlas-prose text-[var(--paper-ink)]">
                   <InlineProse text={para} />
                 </p>
               ))}
             </div>
-          </section>
 
-          {/* 3. Which engineering decision matters most? (Claim + Figure Location + Source Artifact) */}
-          <section
-            className="border-t border-[var(--paper-rule)] pt-10"
-            aria-labelledby="q3-decision"
-          >
-            <h2
-              id="q3-decision"
-              className="mb-4 font-display text-[28px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
-            >
-              Which engineering decision matters most?
-            </h2>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--paper-rule)] pt-3.5">
+              <button
+                type="button"
+                onClick={() => jumpToNode(project.engineeringNote.relatedNode, true)}
+                className="font-sans text-[13.5px] font-medium text-[var(--vermilion-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
+              >
+                Inspect in figure: {project.engineeringNote.relatedNodeLabel} ↑
+              </button>
 
-            <div className="border-l-2 border-[var(--vermilion-dark)] bg-[var(--paper-raised)] p-5">
-              <h3 className="font-sans text-[18px] font-semibold leading-[1.35] text-[var(--paper-ink)]">
-                <InlineProse text={project.caseStudy.keyDecision.claim} />
-              </h3>
-
-              <p className="atlas-prose mt-3 text-[var(--paper-muted)]">
-                <InlineProse text={project.caseStudy.keyDecision.explanation} />
-              </p>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--paper-rule)] pt-3.5 text-[13.5px]">
-                <button
-                  type="button"
-                  onClick={focusDecisionNode}
-                  className="font-sans font-medium text-[var(--vermilion-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
-                >
-                  Locate in drawing: {project.caseStudy.keyDecision.figureLocation}
-                </button>
-
-                <a
-                  href={project.caseStudy.keyDecision.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--steel-dark)] underline"
-                >
-                  <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {project.caseStudy.keyDecision.sourceRef}
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
+              <div className="flex flex-wrap items-center gap-3">
+                {project.engineeringNote.sources.map((src) => (
+                  <a
+                    key={src.label}
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11.5px] text-[var(--steel-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--vermilion-dark)]"
+                  >
+                    {src.label}
+                    <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                ))}
               </div>
             </div>
+          </section>
 
-            {/* Secondary Decisions & Full Toolchain behind accessible disclosures */}
-            <div className="mt-6 space-y-2 border-y border-[var(--paper-rule)] divide-y divide-[var(--paper-rule)]">
+          {/* Supporting Context: Problem, Personal Build & Full Evidence */}
+          <section className="border-t border-[var(--paper-rule)] pt-10" aria-labelledby="q1-problem">
+            <h2
+              id="q1-problem"
+              className="mb-3 font-display text-[26px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
+            >
+              Problem and implementation context
+            </h2>
+            <p className="atlas-prose">
+              <InlineProse text={project.caseStudy.problem} />
+            </p>
+            <div className="mt-4 space-y-3">
+              {project.caseStudy.personalBuild.map((para, i) => (
+                <p key={i} className="atlas-prose text-[var(--paper-muted)]">
+                  <InlineProse text={para} />
+                </p>
+              ))}
+            </div>
+
+            {/* Supporting Decisions & Full Toolchain behind accessible disclosures */}
+            <div className="mt-6 divide-y divide-[var(--paper-rule)] border-y border-[var(--paper-rule)]">
               <details className="group py-3">
                 <summary className="flex cursor-pointer list-none items-center justify-between font-sans text-[15px] font-medium text-[var(--paper-ink)]">
                   <span>Supporting design choices</span>
-                  <ChevronDown className="h-4 w-4 text-[var(--paper-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+                  <ChevronDown
+                    className="h-4 w-4 text-[var(--paper-muted)] transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
                 <div className="mt-3 space-y-4">
                   {project.caseStudy.secondaryDecisions.map((sec) => (
@@ -240,7 +289,10 @@ export function CaseStudyPage({
               <details className="group py-3">
                 <summary className="flex cursor-pointer list-none items-center justify-between font-sans text-[15px] font-medium text-[var(--paper-ink)]">
                   <span>Full toolchain used in this build</span>
-                  <ChevronDown className="h-4 w-4 text-[var(--paper-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+                  <ChevronDown
+                    className="h-4 w-4 text-[var(--paper-muted)] transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
                 <ul className="mt-3 grid grid-cols-1 gap-1.5 font-mono text-[12px] text-[var(--paper-muted)] sm:grid-cols-2">
                   {project.caseStudy.fullToolchain.map((tool) => (
@@ -251,16 +303,13 @@ export function CaseStudyPage({
             </div>
           </section>
 
-          {/* 4. What evidence can the reader inspect? */}
-          <section
-            className="border-t border-[var(--paper-rule)] pt-10"
-            aria-labelledby="q4-evidence"
-          >
+          {/* Verified Evidence Index */}
+          <section className="border-t border-[var(--paper-rule)] pt-10" aria-labelledby="q4-evidence">
             <h2
               id="q4-evidence"
-              className="mb-4 font-display text-[28px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
+              className="mb-4 font-display text-[26px] font-bold tracking-[-0.02em] text-[var(--paper-ink)]"
             >
-              What evidence can the reader inspect?
+              Verified repository evidence
             </h2>
 
             <div className="divide-y divide-[var(--paper-rule)] border-y border-[var(--paper-rule)]">
@@ -288,7 +337,7 @@ export function CaseStudyPage({
             </div>
           </section>
 
-          {/* Footer Continuity: Other Project + Direct Contact */}
+          {/* E. Next Project, Contact & Architecture Sheet Download Actions */}
           <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--paper-rule)] pt-10">
             <a
               href={`/work/${otherProject.slug}`}
@@ -313,17 +362,44 @@ export function CaseStudyPage({
               />
             </a>
 
-            <a
-              href="/#contact"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                e.preventDefault()
-                onGoContact()
-              }}
-              className="inline-flex min-h-[44px] items-center font-sans text-[15px] text-[var(--paper-ink)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--vermilion-dark)] hover:decoration-[var(--vermilion-dark)]"
-            >
-              Get in touch with Mayur →
-            </a>
+            <div className="flex flex-wrap items-center gap-5">
+              {project.slug === 'three-tier-aws' && (
+                <>
+                  <a
+                    href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
+                    download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[14.5px] font-medium text-[var(--paper-ink)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--vermilion-dark)]"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download architecture sheet
+                  </a>
+                  <a
+                    href="/work/three-tier-aws/sheet"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                      e.preventDefault()
+                      onOpenSheetView()
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[14.5px] text-[var(--paper-muted)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
+                  >
+                    <Printer className="h-4 w-4" aria-hidden="true" />
+                    Print-friendly sheet
+                  </a>
+                </>
+              )}
+
+              <a
+                href="/#contact"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                  e.preventDefault()
+                  onGoContact()
+                }}
+                className="inline-flex min-h-[44px] items-center font-sans text-[15px] text-[var(--paper-ink)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--vermilion-dark)] hover:decoration-[var(--vermilion-dark)]"
+              >
+                Get in touch with Mayur →
+              </a>
+            </div>
           </section>
         </div>
       </div>

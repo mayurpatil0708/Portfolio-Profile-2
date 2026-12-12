@@ -72,10 +72,10 @@
   top: 1rem;
 }
 
-/* Editorial prose rhythm (17-20px desktop, 16-18px mobile, 60-70ch measure) */
+/* Editorial prose rhythm (17-19px desktop, 16-18px mobile, 60-68ch measure) */
 .atlas-prose {
   font-family: var(--font-sans);
-  font-size: clamp(1rem, 1.15vw, 1.1875rem);
+  font-size: clamp(1.03125rem, 0.96rem + 0.22vw, 1.1875rem);
   line-height: 1.65;
   max-width: 65ch;
   color: var(--paper-ink);
@@ -96,21 +96,32 @@
 }
 
 @media print {
+  @page {
+    size: landscape;
+    margin: 7mm;
+  }
+
   body,
   #root,
-  .surface-paper {
+  .surface-paper,
+  .sheet-root {
     background: #ffffff !important;
     color: #111111 !important;
   }
 
-  header,
+  header:not(.sheet-page header),
   .skip-link,
   canvas,
   button {
     display: none !important;
   }
 
-  a {
+  .sheet-page a {
+    color: #33577a !important;
+    text-decoration: underline;
+  }
+
+  a:not(.sheet-page a) {
     color: #111111 !important;
     text-decoration: underline;
   }

@@ -97,6 +97,18 @@ export function ContactFooter({ onBackToTop }: ContactFooterProps) {
                       : ''}
                 </span>
               </div>
+
+              {PROFILE.resumePdfPath && (
+                <div className="mt-4 border-t border-[var(--graphite-edge)] pt-3">
+                  <a
+                    href={PROFILE.resumePdfPath}
+                    download="Mayur-Patil-Resume.pdf"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-[13.5px] text-[var(--ash-muted)] underline decoration-[var(--graphite-edge)] underline-offset-4 transition-colors duration-150 hover:text-[var(--warm-white)] hover:decoration-[var(--vermilion)]"
+                  >
+                    Download résumé (PDF)
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

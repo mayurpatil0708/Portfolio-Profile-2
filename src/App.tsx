@@ -12,19 +12,31 @@ import { WorkIndex } from './components/WorkIndex'
 import { AboutSection } from './components/AboutSection'
 import { ContactFooter } from './components/ContactFooter'
 import { CaseStudyPage } from './components/CaseStudyPage'
+import { AwsArchitectureSheet } from './components/AwsArchitectureSheet'
+import type { AwsSectionMode } from './components/diagrams/AwsVpcSection'
 import { PROFILE } from './data/profile'
 
 type RouteState =
   | { kind: 'home' }
-  | { kind: 'case-study'; slug: string; node?: string }
+  | { kind: 'aws-sheet' }
+  | { kind: 'case-study'; slug: string; node?: string; mode?: AwsSectionMode }
+
+function parseAwsMode(raw: string | null): AwsSectionMode | undefined {
+  if (raw === 'request' || raw === 'infra' || raw === 'simulate') return raw
+  return undefined
+}
 
 function parseLocation(pathname: string, search: string): RouteState {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/work/three-tier-aws/sheet') {
+    return { kind: 'aws-sheet' }
+  }
   if (clean.startsWith('/work/')) {
     const slug = decodeURIComponent(clean.slice('/work/'.length))
     const params = new URLSearchParams(search)
     const node = params.get('node') || undefined
-    return { kind: 'case-study', slug, node }
+    const mode = slug === 'three-tier-aws' ? parseAwsMode(params.get('mode')) : undefined
+    return { kind: 'case-study', slug, node, mode }
   }
   return { kind: 'home' }
 }
@@ -44,6 +56,7 @@ export function App() {
 
   const returnScrollRef = useRef<number | null>(null)
   const returnFocusSlugRef = useRef<string | null>(null)
+  const returnFocusLinkRef = useRef<string | null>(null)
   const pendingHashRef = useRef<string | null>(
     typeof window !== 'undefined' && window.location.hash ? window.location.hash : null,
   )
@@ -67,7 +80,11 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (route.kind === 'case-study') {
+    if (route.kind === 'aws-sheet') {
+      document.title = `Three-tier AWS Architecture Sheet — ${PROFILE.name}`
+      markHeroIntroPlayed()
+      setPlayIntro(false)
+    } else if (route.kind === 'case-study') {
       const proj = getProjectBySlug(route.slug)
       document.title = proj
         ? `${proj.title} — ${PROFILE.name}`
@@ -88,9 +105,10 @@ export function App() {
         try {
           const saved = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
           if (saved) {
-            const parsed = JSON.parse(saved) as { slug?: string; scrollY?: number }
+            const parsed = JSON.parse(saved) as { slug?: string; scrollY?: number; initiatorKey?: string }
             const validSlug = getProjectBySlug(parsed.slug)?.slug ?? PROJECTS[0].slug
             returnFocusSlugRef.current = validSlug
+            returnFocusLinkRef.current = parsed.initiatorKey || null
             if (typeof parsed.scrollY === 'number') returnScrollRef.current = parsed.scrollY
           }
         } catch {
@@ -110,16 +128,21 @@ export function App() {
     if (returnScrollRef.current !== null) {
       const targetY = returnScrollRef.current
       const focusSlug = returnFocusSlugRef.current
+      const focusLink = returnFocusLinkRef.current
       returnScrollRef.current = null
       returnFocusSlugRef.current = null
+      returnFocusLinkRef.current = null
       window.requestAnimationFrame(() => {
         window.scrollTo({ top: targetY, behavior: 'auto' })
-        if (focusSlug) {
-          const targetEl = document.querySelector<HTMLElement>(
-            `[data-project-slug="${focusSlug}"] a`,
-          )
-          targetEl?.focus({ preventScroll: true })
-        }
+        const exactEl = focusLink
+          ? document.querySelector<HTMLElement>(`[data-case-link="${focusLink}"]`)
+          : null
+        const targetEl =
+          exactEl ??
+          (focusSlug
+            ? document.querySelector<HTMLElement>(`[data-project-slug="${focusSlug}"] a`)
+            : null)
+        targetEl?.focus({ preventScroll: true })
       })
       return
     }
@@ -138,31 +161,72 @@ export function App() {
     }
   }, [route.kind, reducedMotion])
 
-  const handleOpenCaseStudy = useCallback((slug: string, node?: string) => {
-    markHeroIntroPlayed()
-    setPlayIntro(false)
-    const validSlug = getProjectBySlug(slug)?.slug ?? PROJECTS[0].slug
-    try {
-      window.sessionStorage.setItem(
-        SCROLL_STORAGE_KEY,
-        JSON.stringify({ slug: validSlug, scrollY: window.scrollY }),
-      )
-    } catch {
-      // Ignore
-    }
-    const query = node ? `?node=${encodeURIComponent(node)}` : ''
-    window.history.pushState({ slug, node }, '', `/work/${encodeURIComponent(slug)}${query}`)
-    setRoute({ kind: 'case-study', slug, node })
-  }, [])
+  const handleOpenCaseStudy = useCallback(
+    (slug: string, node?: string, initiatorKey?: string, mode?: AwsSectionMode) => {
+      markHeroIntroPlayed()
+      setPlayIntro(false)
+      const validSlug = getProjectBySlug(slug)?.slug ?? PROJECTS[0].slug
+      try {
+        window.sessionStorage.setItem(
+          SCROLL_STORAGE_KEY,
+          JSON.stringify({ slug: validSlug, scrollY: window.scrollY, initiatorKey }),
+        )
+      } catch {
+        // Ignore
+      }
+      const params = new URLSearchParams()
+      if (node) params.set('node', node)
+      if (mode && slug === 'three-tier-aws') params.set('mode', mode)
+      const query = params.toString() ? `?${params.toString()}` : ''
+      window.history.pushState({ slug, node, mode }, '', `/work/${encodeURIComponent(slug)}${query}`)
+      setRoute({ kind: 'case-study', slug, node, mode })
+    },
+    [],
+  )
+
+  const activeSlug = route.kind === 'case-study' ? route.slug : undefined
+  const activeMode = route.kind === 'case-study' ? route.mode : undefined
+  const activeNode = route.kind === 'case-study' ? route.node : undefined
 
   const handleSelectCaseStudyNode = useCallback(
     (nodeId: string) => {
-      if (route.kind !== 'case-study') return
-      const url = `/work/${encodeURIComponent(route.slug)}?node=${encodeURIComponent(nodeId)}`
-      window.history.replaceState({ slug: route.slug, node: nodeId }, '', url)
+      if (!activeSlug) return
+      const params = new URLSearchParams()
+      params.set('node', nodeId)
+      if (activeMode && activeSlug === 'three-tier-aws') params.set('mode', activeMode)
+      const url = `/work/${encodeURIComponent(activeSlug)}?${params.toString()}`
+      window.history.replaceState({ slug: activeSlug, node: nodeId, mode: activeMode }, '', url)
+      setRoute((prev) =>
+        prev.kind === 'case-study' && prev.slug === activeSlug ? { ...prev, node: nodeId } : prev,
+      )
     },
-    [route],
+    [activeSlug, activeMode],
   )
+
+  const handleChangeAwsMode = useCallback(
+    (nextMode: AwsSectionMode) => {
+      if (activeSlug !== 'three-tier-aws') return
+      const params = new URLSearchParams()
+      if (activeNode) params.set('node', activeNode)
+      if (nextMode !== 'request') params.set('mode', nextMode)
+      const qs = params.toString()
+      const url = `/work/three-tier-aws${qs ? `?${qs}` : ''}`
+      window.history.replaceState({ slug: 'three-tier-aws', node: activeNode, mode: nextMode }, '', url)
+      setRoute((prev) =>
+        prev.kind === 'case-study' && prev.slug === 'three-tier-aws'
+          ? { ...prev, mode: nextMode }
+          : prev,
+      )
+    },
+    [activeSlug, activeNode],
+  )
+
+  const handleOpenAwsSheet = useCallback(() => {
+    markHeroIntroPlayed()
+    setPlayIntro(false)
+    window.history.pushState({ kind: 'aws-sheet' }, '', '/work/three-tier-aws/sheet')
+    setRoute({ kind: 'aws-sheet' })
+  }, [])
 
   const handleBackToWork = useCallback(() => {
     markHeroIntroPlayed()
@@ -171,9 +235,10 @@ export function App() {
     try {
       const raw = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
       if (raw) {
-        const parsed = JSON.parse(raw) as { slug?: string; scrollY?: number }
+        const parsed = JSON.parse(raw) as { slug?: string; scrollY?: number; initiatorKey?: string }
         const validSlug = getProjectBySlug(parsed.slug)?.slug ?? PROJECTS[0].slug
         returnFocusSlugRef.current = validSlug
+        returnFocusLinkRef.current = parsed.initiatorKey || null
         if (typeof parsed.scrollY === 'number') savedY = parsed.scrollY
       }
     } catch {
@@ -217,6 +282,16 @@ export function App() {
   const activeCaseStudy =
     route.kind === 'case-study' ? getProjectBySlug(route.slug) : undefined
 
+  if (route.kind === 'aws-sheet') {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AwsArchitectureSheet
+          onBackToCaseStudy={() => handleOpenCaseStudy('three-tier-aws')}
+        />
+      </MotionConfig>
+    )
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <a className="skip-link" href={route.kind === 'home' ? '#work' : '#main-content'}>
@@ -231,9 +306,12 @@ export function App() {
             <CaseStudyPage
               project={activeCaseStudy}
               selectedNode={route.node}
+              initialAwsMode={route.mode ?? 'request'}
               onSelectNode={handleSelectCaseStudyNode}
+              onChangeAwsMode={handleChangeAwsMode}
               onBackToWork={handleBackToWork}
               onOpenProject={handleOpenCaseStudy}
+              onOpenSheetView={handleOpenAwsSheet}
               onGoContact={() => handleNavigateHome('#contact')}
               reducedMotion={reducedMotion}
             />
@@ -273,6 +351,7 @@ export function App() {
               }}
               reducedMotion={reducedMotion}
               onNavigateSection={(hash) => handleNavigateHome(hash)}
+              onOpenCaseStudy={handleOpenCaseStudy}
             />
 
             <WorkIndex

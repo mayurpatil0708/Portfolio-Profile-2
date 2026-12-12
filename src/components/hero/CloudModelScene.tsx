@@ -590,10 +590,12 @@ export default function CloudModelScene({
     const pinCapGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.05, 8)
     geometriesToDispose.push(pinCapGeo)
 
+    const computeModules: THREE.Mesh[] = []
     for (const spec of computeSpecs) {
       const boxGeo = new THREE.BoxGeometry(...spec.size)
       const modMesh = new THREE.Mesh(boxGeo, darkModuleMat)
       modMesh.position.set(...spec.pos)
+      modMesh.userData.baseY = spec.pos[1]
       modMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), edgeMats.compute))
       for (const ox of [-0.14, 0, 0.14]) {
         const cap = new THREE.Mesh(pinCapGeo, steelMat)
@@ -601,6 +603,7 @@ export default function CloudModelScene({
         modMesh.add(cap)
       }
       computeTray.group.add(modMesh)
+      computeModules.push(modMesh)
       geometriesToDispose.push(boxGeo)
     }
 
@@ -779,12 +782,12 @@ export default function CloudModelScene({
         const ax = (tmpVec.x * 0.5 + 0.5) * stageW
         const ay = (-tmpVec.y * 0.5 + 0.5) * stageH
 
-        const padX = showCompactOnly ? 12 : 18
-        const labelW = 104
+        const padX = showCompactOnly ? 12 : 16
+        const labelW = 148
         const rawEndX =
           def.side === 'right'
-            ? Math.min(stageW - labelW - padX, Math.max(ax + 48, stageW * 0.74))
-            : Math.max(padX + labelW, Math.min(ax - 48, stageW * 0.24))
+            ? Math.min(stageW - labelW - padX, Math.max(ax + 44, stageW * 0.72))
+            : Math.max(padX + labelW, Math.min(ax - 44, stageW * 0.28))
         const endY = Math.max(36, Math.min(stageH - 36, ay + def.yBias))
         const elbowX = def.side === 'right' ? rawEndX - 16 : rawEndX + 16
 
@@ -846,7 +849,7 @@ export default function CloudModelScene({
           p.introProgress = 1
           p.signalT = 0.58
         } else {
-          p.introProgress = Math.min(1, p.introProgress + dt / 0.7)
+          p.introProgress = Math.min(1, p.introProgress + dt / 0.72)
         }
       }
       if (p.introProgress >= 1 && !p.introSignaled) {
@@ -908,21 +911,35 @@ export default function CloudModelScene({
         }
       }
 
-      const easeIntro = 1 - Math.pow(1 - p.introProgress, 3)
-      const introSpread = (1 - easeIntro) * 0.45
-      const layerSep = 0.98 + p.explode * 0.44 + introSpread
+      // Choreographed 3-stage opening: upper plate lifts first, compute modules separate next, heavier storage settles last
+      const phaseProgress = (start: number, end: number) => {
+        const t = THREE.MathUtils.clamp((p.introProgress - start) / (end - start), 0, 1)
+        return 1 - Math.pow(1 - t, 3)
+      }
+      const upperLift = phaseProgress(0.0, 0.48) * 0.22
+      const computeSep = phaseProgress(0.24, 0.74)
+      const computePulse = Math.sin(computeSep * Math.PI) * 0.1
+      const storageSettle = phaseProgress(0.46, 1.0) * 0.22
 
-      const topY = layerSep
-      const botY = -layerSep
+      const baseSep = 0.98 + p.explode * 0.44
+      const topY = baseSep + upperLift
+      const botY = -(baseSep + storageSettle)
 
       ingressTray.group.position.y = topY
       computeTray.group.position.y = 0
+      computeModules.forEach((mod, idx) => {
+        const baseY = (mod.userData.baseY as number) ?? 0.2
+        mod.position.y = baseY + computePulse * (1 + idx * 0.25)
+      })
       storageTray.group.position.y = botY
 
-      const spanRatio = layerSep / 0.98
+      const avgSpan = (topY + Math.abs(botY)) / 2
+      const spanRatio = avgSpan / 0.98
       spineMesh.scale.y = spanRatio
+      spineMesh.position.y = (topY + botY) / 2
       for (const pin of cornerPins) {
         pin.scale.y = spanRatio
+        pin.position.y = (topY + botY) / 2
       }
 
       const upperLen = Math.max(0.1, topY - 0.16)
@@ -940,7 +957,7 @@ export default function CloudModelScene({
       root.rotation.order = 'XYZ'
       root.rotation.x = p.pitch
       root.rotation.y = p.yaw
-      root.position.y = (1 - easeIntro) * 0.14
+      root.position.y = 0
 
       edgeMats.ingress.color.setHex(sel === 'ingress' ? 0xff6747 : sel ? 0x4b5049 : 0xb9b7af)
       edgeMats.compute.color.setHex(sel === 'compute' ? 0xff6747 : sel ? 0x4b5049 : 0x7b8278)

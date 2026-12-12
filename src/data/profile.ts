@@ -39,7 +39,7 @@ export const PROFILE = {
   name: 'Mayur Patil',
   role: 'Cloud & DevOps Engineer',
   location: 'Pune, India',
-  programmeShort: 'PGCP-ITISS at Sunbeam Pune (C-DAC)',
+  programmeShort: 'PGCP-ITISS at Sunbeam Pune (C\u2011DAC)',
   heroSummary:
     'I build the infrastructure that takes an application from commit to deployment.',
   aboutParagraphs: [
@@ -51,6 +51,12 @@ export const PROFILE = {
   githubHandle: 'github.com/mayurpatil0708',
   linkedinUrl: 'https://linkedin.com/in/mayur-patil-a0bb5125a',
   linkedinHandle: 'linkedin.com/in/mayur-patil-a0bb5125a',
+  /**
+   * Expected asset path for a verified, current résumé PDF (`public/Mayur-Patil-Resume.pdf`).
+   * Keep `null` until a verified current PDF containing only the active projects and Sunbeam
+   * PGCP-ITISS education is placed in `public/`.
+   */
+  resumePdfPath: null as string | null,
 } as const
 
 export const EDUCATION = {

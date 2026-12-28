@@ -1,26 +1,48 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import {
+  Component,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Box,
+  Expand,
+  Eye,
   FileCode2,
   Layers,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePrefersReducedMotion } from '../../hooks/useMotionPreferences'
 import { getNodeEvidence } from '../../data/evidence'
-import { CLOUD_LAYERS, type CloudLayerId } from '../hero/modelConfig'
+import type {
+  AwsSectionMode,
+  AwsVpcSectionProps,
+  CameraPresetId,
+  CloudLayerId,
+} from '../../types/portfolio'
+import { CAMERA_PRESETS, CLOUD_LAYERS } from '../hero/modelConfig'
 import { CloudModelPoster } from '../hero/CloudModelPoster'
 import { InlineProse } from '../InlineProse'
 import { AwsFailureSimulation } from './AwsFailureSimulation'
 import { NodeEvidencePanel } from './NodeEvidencePanel'
 
 const LazyCloudModelScene = lazy(() => import('../hero/CloudModelScene'))
+
+export type { AwsSectionMode }
 
 export interface AwsHop {
   id: string
@@ -46,7 +68,7 @@ export const AWS_HOPS: AwsHop[] = [
     detail: 'Inbound user traffic enters the custom VPC strictly through the Internet Gateway.',
     artifactLabel: 'Read networking design',
     sourceUrl:
-      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/README.md#-networking-design',
+      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/README.md#-networking-design',
     spatialLayer: 'ingress',
   },
   {
@@ -60,7 +82,7 @@ export const AWS_HOPS: AwsHop[] = [
       'Internet-facing Application Load Balancer distributes requests across private NGINX web instances in two Availability Zones.',
     artifactLabel: 'Inspect ALB & VPC captures',
     sourceUrl:
-      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/main/Screenshots',
+      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/cd9af31fed647460a76e28ce7a2f5fb79549de29/Screenshots',
     spatialLayer: 'ingress',
   },
   {
@@ -74,7 +96,7 @@ export const AWS_HOPS: AwsHop[] = [
       'Serves the React bundle from NGINX and proxies /api/ requests inward to the private Internal ALB.',
     artifactLabel: 'Open web-tier-user-data.txt',
     sourceUrl:
-      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/web-tier-user-data.txt',
+      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/web-tier-user-data.txt',
     spatialLayer: 'compute',
   },
   {
@@ -88,7 +110,7 @@ export const AWS_HOPS: AwsHop[] = [
       'Private Application Load Balancer forwarding API requests from NGINX without exposing Node.js instances publicly.',
     artifactLabel: 'Inspect proxy_pass config',
     sourceUrl:
-      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/web-tier-user-data.txt',
+      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/web-tier-user-data.txt#L53-L80',
     spatialLayer: 'compute',
   },
   {
@@ -102,7 +124,7 @@ export const AWS_HOPS: AwsHop[] = [
       'Auto-scaled Node.js + Express backend reading database credentials from SSM Parameter Store.',
     artifactLabel: 'Open backend/buildspec.yml',
     sourceUrl:
-      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/backend/buildspec.yml',
+      'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/backend/buildspec.yml',
     spatialLayer: 'compute',
   },
   {
@@ -121,22 +143,40 @@ export const AWS_HOPS: AwsHop[] = [
   },
 ]
 
-export type AwsSectionMode = 'request' | 'infra' | 'simulate'
-
-interface AwsVpcSectionProps {
-  reducedMotion: boolean
-  selectedNode?: string
-  onSelectNode?: (nodeId: string) => void
-  showSpatialTrigger?: boolean
-  allowSimulation?: boolean
-  initialMode?: AwsSectionMode
-  onModeChange?: (mode: AwsSectionMode) => void
-  showEvidenceInspector?: boolean
-  initialEvidenceOpen?: boolean
-  noteAnchorId?: string
-  noteTitle?: string
-  noteRelatedNode?: string
+function detectWebGLSupport(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false
+  try {
+    const canvas = document.createElement('canvas')
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl')),
+    )
+  } catch {
+    return false
+  }
 }
+
+class SceneErrorBoundary extends Component<
+  { fallback: ReactNode; onError?: () => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError?.()
+  }
+
+  render() {
+    if (this.state.hasError) return this.props.fallback
+    return this.props.children
+  }
+}
+
+const PRESET_LIST = Object.values(CAMERA_PRESETS)
 
 export function AwsVpcSection({
   reducedMotion,
@@ -157,7 +197,8 @@ export function AwsVpcSection({
   const effectiveReduced = reducedMotion || systemReduced
 
   const validSelectedHop = AWS_HOPS.find((h) => h.id === selectedNode)
-  const initialHop = validSelectedHop?.stepNum ?? 2
+  // Default to Hop 1 ('ingress') when selectedNode is omitted
+  const initialHop = validSelectedHop?.stepNum ?? 1
 
   const safeInitialMode: AwsSectionMode =
     initialMode === 'simulate' && !allowSimulation ? 'request' : initialMode
@@ -166,15 +207,29 @@ export function AwsVpcSection({
   const [activeHop, setActiveHop] = useState<number>(initialHop)
   const [traceState, setTraceState] = useState<'idle' | 'playing' | 'paused'>('idle')
   const [evidenceOpen, setEvidenceOpen] = useState<boolean>(initialEvidenceOpen)
+
+  // Spatial Inspection state
   const [showSpatial, setShowSpatial] = useState(false)
-  const [spatialLayer, setSpatialLayer] = useState<CloudLayerId | null>(null)
+  const [webglAvailable] = useState<boolean>(() => detectWebGLSupport())
+  const [spatialViewMode, setSpatialViewMode] = useState<'3d' | '2d'>(() =>
+    detectWebGLSupport() && !effectiveReduced ? '3d' : '2d',
+  )
+  const [spatialLayer, setSpatialLayer] = useState<CloudLayerId | null>(
+    validSelectedHop?.spatialLayer ?? null,
+  )
   const [spatialExploded, setSpatialExploded] = useState(false)
+  const [spatialIsolated, setSpatialIsolated] = useState(false)
+  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('isometric')
+  const [zoomFactor, setZoomFactor] = useState<number>(1)
   const [resetSignal, setResetSignal] = useState(0)
+  const [expandedOpen, setExpandedOpen] = useState(false)
 
   const timerRef = useRef<number | null>(null)
   const figureTopRef = useRef<HTMLDivElement>(null)
   const desktopEvidenceBtnRef = useRef<HTMLButtonElement>(null)
   const mobileEvidenceBtnRef = useRef<HTMLButtonElement>(null)
+  const expandTriggerRef = useRef<HTMLButtonElement>(null)
+  const expandedCloseBtnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setMode(initialMode === 'simulate' && !allowSimulation ? 'request' : initialMode)
@@ -193,12 +248,20 @@ export function AwsVpcSection({
     }
   }, [selectedNode])
 
-  const switchMode = (nextMode: AwsSectionMode) => {
-    clearTraceTimer()
-    setTraceState('idle')
-    setMode(nextMode)
-    onModeChange?.(nextMode)
-  }
+  // Escape closes expanded spatial modal & restores focus
+  useEffect(() => {
+    if (!expandedOpen) return
+    expandedCloseBtnRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setExpandedOpen(false)
+        expandTriggerRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [expandedOpen])
 
   const clearTraceTimer = () => {
     if (timerRef.current !== null) {
@@ -208,6 +271,13 @@ export function AwsVpcSection({
   }
 
   useEffect(() => clearTraceTimer, [])
+
+  const switchMode = (nextMode: AwsSectionMode) => {
+    clearTraceTimer()
+    setTraceState('idle')
+    setMode(nextMode)
+    onModeChange?.(nextMode)
+  }
 
   const selectHop = (hop: AwsHop, fromUser = true) => {
     if (fromUser) {
@@ -238,7 +308,7 @@ export function AwsVpcSection({
     }
 
     timerRef.current = window.setTimeout(() => {
-      const nextHop = AWS_HOPS[activeHop] // 1-indexed activeHop equals next 0-based index
+      const nextHop = AWS_HOPS[activeHop]
       if (!nextHop) {
         setTraceState('idle')
         return
@@ -253,6 +323,7 @@ export function AwsVpcSection({
 
   const handlePlayPauseTrace = () => {
     setMode('request')
+    onModeChange?.('request')
     if (effectiveReduced) {
       clearTraceTimer()
       setTraceState('idle')
@@ -271,7 +342,6 @@ export function AwsVpcSection({
       return
     }
 
-    // Start from Hop 1
     setActiveHop(AWS_HOPS[0].stepNum)
     setSpatialLayer(AWS_HOPS[0].spatialLayer)
     onSelectNode?.(AWS_HOPS[0].id)
@@ -290,41 +360,300 @@ export function AwsVpcSection({
     }
   }
 
-  const handleSpatialTraySelect = (layer: CloudLayerId, jumpToDiagram = false) => {
-    setSpatialLayer(layer)
-    const targetHopId =
-      layer === 'ingress' ? 'external-alb' : layer === 'compute' ? 'app' : 'rds'
-    const hop = AWS_HOPS.find((h) => h.id === targetHopId)
-    if (hop) {
-      clearTraceTimer()
-      setTraceState('idle')
-      setActiveHop(hop.stepNum)
-      onSelectNode?.(hop.id)
-    }
-    if (jumpToDiagram && figureTopRef.current) {
-      figureTopRef.current.scrollIntoView({
-        behavior: effectiveReduced ? 'auto' : 'smooth',
-        block: 'start',
-      })
-    }
+  const handleSpatialTraySelect = useCallback(
+    (layer: CloudLayerId, jumpToDiagram = false) => {
+      setSpatialLayer(layer)
+      const targetHopId =
+        layer === 'ingress' ? 'external-alb' : layer === 'compute' ? 'app' : 'rds'
+      const hop = AWS_HOPS.find((h) => h.id === targetHopId)
+      if (hop) {
+        clearTraceTimer()
+        setTraceState('idle')
+        setActiveHop(hop.stepNum)
+        onSelectNode?.(hop.id)
+      }
+      if (jumpToDiagram && figureTopRef.current) {
+        figureTopRef.current.scrollIntoView({
+          behavior: effectiveReduced ? 'auto' : 'smooth',
+          block: 'start',
+        })
+      }
+    },
+    [effectiveReduced, onSelectNode],
+  )
+
+  const handleZoomStep = (delta: number) => {
+    setZoomFactor((prev) => {
+      const next = Math.min(1.6, Math.max(0.7, Number((prev + delta).toFixed(2))))
+      return next
+    })
   }
 
-  const hopInfo = AWS_HOPS.find((h) => h.stepNum === activeHop) ?? AWS_HOPS[1]
+  const handleResetSpatial = () => {
+    setSpatialExploded(false)
+    setSpatialIsolated(false)
+    setCameraPreset('isometric')
+    setZoomFactor(1)
+    setSpatialLayer(null)
+    setResetSignal((n) => n + 1)
+  }
+
+  const hopInfo = AWS_HOPS.find((h) => h.stepNum === activeHop) ?? AWS_HOPS[0]
   const hopReached = (n: number) => activeHop >= n
   const isCurrentSegment = (n: number) => activeHop === n
-  const activeSpatialSpec = CLOUD_LAYERS.find((l) => l.id === (spatialLayer ?? 'ingress')) ?? CLOUD_LAYERS[0]
+  const activeSpatialSpec =
+    CLOUD_LAYERS.find((l) => l.id === (spatialLayer ?? 'ingress')) ?? CLOUD_LAYERS[0]
   const activeEvidence = showEvidenceInspector
     ? getNodeEvidence('three-tier-aws', hopInfo.id)
     : undefined
 
+  const renderSpatialCanvas = (isModal: boolean) => {
+    const posterFallback = (
+      <CloudModelPoster
+        isExploded={spatialExploded}
+        isIsolated={spatialIsolated}
+        cameraPreset={cameraPreset}
+        zoomFactor={zoomFactor}
+        selectedLayer={spatialLayer}
+        onSelectLayer={(l) => handleSpatialTraySelect(l)}
+        compact={!isWide && !isModal}
+      />
+    )
+
+    if (spatialViewMode === '2d' || !webglAvailable || effectiveReduced) {
+      return posterFallback
+    }
+
+    return (
+      <SceneErrorBoundary
+        fallback={posterFallback}
+        onError={() => setSpatialViewMode('2d')}
+      >
+        <Suspense fallback={posterFallback}>
+          <LazyCloudModelScene
+            isExploded={spatialExploded}
+            isIsolated={spatialIsolated}
+            cameraPreset={cameraPreset}
+            zoomFactor={zoomFactor}
+            onZoomChange={(z) => setZoomFactor(Number(z.toFixed(2)))}
+            selectedLayer={spatialLayer}
+            onSelectLayer={(l) => handleSpatialTraySelect(l)}
+            resetSignal={resetSignal}
+            playIntro={!effectiveReduced}
+            reducedMotion={effectiveReduced}
+            compact={!isWide && !isModal}
+          />
+        </Suspense>
+      </SceneErrorBoundary>
+    )
+  }
+
+  const renderSpatialToolbar = (isModal: boolean) => (
+    <div className="mb-3 flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-[13px] text-[var(--text-secondary)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-signal)]">
+            Spatial Inspection
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {spatialViewMode === '3d' && webglAvailable && !effectiveReduced
+              ? 'Drag to orbit, pinch or use +/- to zoom, or press 1–3'
+              : '2D architectural projection — click layers or press 1–3 / arrow keys'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Explicit 3D / 2D Fallback Toggle */}
+          <div
+            className="inline-flex border border-[var(--border-hairline)] bg-[var(--bg-primary)]"
+            role="group"
+            aria-label="Spatial rendering mode"
+          >
+            <button
+              type="button"
+              disabled={!webglAvailable || effectiveReduced}
+              aria-pressed={spatialViewMode === '3d' && webglAvailable && !effectiveReduced}
+              onClick={() => setSpatialViewMode('3d')}
+              className={`min-h-[44px] px-3 font-mono text-[11.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+                spatialViewMode === '3d' && webglAvailable && !effectiveReduced
+                  ? 'bg-[var(--accent-signal)] font-semibold text-[var(--accent-on-signal)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+              }`}
+            >
+              3D View
+            </button>
+            <span className="w-[1px] bg-[var(--border-hairline)]" aria-hidden="true" />
+            <button
+              type="button"
+              aria-pressed={spatialViewMode === '2d' || !webglAvailable || effectiveReduced}
+              onClick={() => setSpatialViewMode('2d')}
+              className={`min-h-[44px] px-3 font-mono text-[11.5px] transition-colors duration-150 ${
+                spatialViewMode === '2d' || !webglAvailable || effectiveReduced
+                  ? 'bg-[var(--accent-signal)] font-semibold text-[var(--accent-on-signal)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+              }`}
+            >
+              2D Fallback
+            </button>
+          </div>
+
+          {!isModal ? (
+            <button
+              ref={expandTriggerRef}
+              type="button"
+              onClick={() => setExpandedOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-primary)] px-3 font-sans text-[12.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal)]"
+            >
+              <Expand className="h-3.5 w-3.5" aria-hidden="true" />
+              Expand view
+            </button>
+          ) : (
+            <button
+              ref={expandedCloseBtnRef}
+              type="button"
+              onClick={() => {
+                setExpandedOpen(false)
+                expandTriggerRef.current?.focus()
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-primary)] px-3.5 font-sans text-[12.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal)]"
+            >
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Exit expanded
+            </button>
+          )}
+
+          {!isModal && (
+            <button
+              type="button"
+              onClick={() => setShowSpatial(false)}
+              aria-expanded={true}
+              className="inline-flex min-h-[44px] items-center border border-[var(--border-hairline)] bg-[var(--bg-primary)] px-3 font-sans text-[12.5px] text-[var(--text-primary)] hover:border-[var(--accent-signal)]"
+            >
+              Close
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Assembly, Isolation, Camera Presets, Zoom & Layer Select Controls */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSpatialExploded((v) => !v)}
+          aria-pressed={spatialExploded}
+          className={`inline-flex min-h-[44px] items-center gap-1.5 border px-3 font-sans text-[12.5px] transition-colors duration-150 ${
+            spatialExploded
+              ? 'border-[var(--accent-signal)] bg-[var(--accent-signal)] font-semibold text-[var(--accent-on-signal)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-signal)]'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+          {spatialExploded ? 'Assemble layers' : 'Separate layers'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSpatialIsolated((v) => !v)}
+          aria-pressed={spatialIsolated}
+          className={`inline-flex min-h-[44px] items-center gap-1.5 border px-3 font-sans text-[12.5px] transition-colors duration-150 ${
+            spatialIsolated
+              ? 'border-[var(--accent-steel)] bg-[var(--accent-steel)] font-semibold text-[var(--bg-primary)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-steel)]'
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          {spatialIsolated ? 'Show all layers' : 'Isolate active layer'}
+        </button>
+
+        {/* Camera Presets */}
+        <div
+          className="inline-flex flex-wrap border border-[var(--border-hairline)] bg-[var(--bg-primary)]"
+          role="group"
+          aria-label="Camera presets"
+        >
+          {PRESET_LIST.map((preset, idx) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={cameraPreset === preset.id}
+              onClick={() => {
+                setCameraPreset(preset.id)
+                if (preset.id === 'side') setSpatialExploded(true)
+              }}
+              className={`min-h-[44px] px-2.5 font-mono text-[11px] transition-colors duration-150 ${
+                idx > 0 ? 'border-l border-[var(--border-hairline)]' : ''
+              } ${
+                cameraPreset === preset.id
+                  ? 'bg-[var(--bg-elevated)] font-semibold text-[var(--accent-signal)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Zoom - / + Buttons */}
+        <div className="inline-flex items-center border border-[var(--border-hairline)] bg-[var(--bg-primary)]">
+          <button
+            type="button"
+            onClick={() => handleZoomStep(-0.15)}
+            aria-label="Zoom out spatial model"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+          >
+            <ZoomOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span className="border-x border-[var(--border-hairline)] px-2.5 font-mono text-[11px] text-[var(--text-secondary)]">
+            {Math.round(zoomFactor * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => handleZoomStep(0.15)}
+            aria-label="Zoom in spatial model"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+          >
+            <ZoomIn className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Layer selection pills */}
+        {CLOUD_LAYERS.map((layer) => (
+          <button
+            key={layer.id}
+            type="button"
+            onClick={() => handleSpatialTraySelect(layer.id)}
+            aria-pressed={spatialLayer === layer.id}
+            className={`inline-flex min-h-[44px] items-center border px-3 font-sans text-[12.5px] transition-colors duration-150 ${
+              spatialLayer === layer.id
+                ? 'border-[var(--accent-signal)] bg-[var(--bg-elevated)] font-semibold text-[var(--accent-signal)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {layer.label}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={handleResetSpatial}
+          className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-primary)] px-3 font-sans text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
+          aria-label="Reset spatial model pose"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          Reset
+        </button>
+      </div>
+    </div>
+  )
+
   return (
     <div ref={figureTopRef} className="flex flex-col gap-4">
-      {/* Reworked Toolbar: One Mode Group + Focused Controls */}
+      {/* Mode Group + Focused Hop Controls */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Unified Mode Selection Group */}
           <div
-            className="inline-flex flex-wrap border border-[var(--paper-rule)] bg-[var(--paper-raised)]"
+            className="inline-flex flex-wrap border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
             role="group"
             aria-label="AWS diagram mode"
           >
@@ -334,36 +663,36 @@ export function AwsVpcSection({
               onClick={() => switchMode('request')}
               className={`min-h-[44px] px-3.5 font-sans text-[13.5px] transition-colors duration-150 ${
                 mode === 'request'
-                  ? 'bg-[var(--paper-ink)] font-medium text-[var(--paper-raised)]'
-                  : 'text-[var(--paper-ink)] hover:bg-[var(--paper-sunken)]'
+                  ? 'bg-[var(--text-primary)] font-medium text-[var(--bg-primary)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
               Request path
             </button>
-            <span className="w-[1px] bg-[var(--paper-rule)]" aria-hidden="true" />
+            <span className="w-[1px] bg-[var(--border-hairline)]" aria-hidden="true" />
             <button
               type="button"
               aria-pressed={mode === 'infra'}
               onClick={() => switchMode('infra')}
               className={`min-h-[44px] px-3.5 font-sans text-[13.5px] transition-colors duration-150 ${
                 mode === 'infra'
-                  ? 'bg-[var(--paper-ink)] font-medium text-[var(--paper-raised)]'
-                  : 'text-[var(--paper-ink)] hover:bg-[var(--paper-sunken)]'
+                  ? 'bg-[var(--text-primary)] font-medium text-[var(--bg-primary)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
               Infrastructure
             </button>
             {allowSimulation && (
               <>
-                <span className="w-[1px] bg-[var(--paper-rule)]" aria-hidden="true" />
+                <span className="w-[1px] bg-[var(--border-hairline)]" aria-hidden="true" />
                 <button
                   type="button"
                   aria-pressed={mode === 'simulate'}
                   onClick={() => switchMode('simulate')}
                   className={`min-h-[44px] px-3.5 font-sans text-[13.5px] transition-colors duration-150 ${
                     mode === 'simulate'
-                      ? 'bg-[var(--vermilion-dark)] font-medium text-[var(--paper-raised)]'
-                      : 'text-[var(--paper-ink)] hover:bg-[var(--paper-sunken)]'
+                      ? 'bg-[var(--accent-signal)] font-semibold text-[var(--accent-on-signal)]'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                   }`}
                 >
                   Simulate failure
@@ -372,47 +701,46 @@ export function AwsVpcSection({
             )}
           </div>
 
-          {/* Trace controls shown only in Request / Infrastructure modes */}
           {mode !== 'simulate' && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handlePlayPauseTrace}
-                className="inline-flex min-h-[44px] min-w-[144px] items-center justify-center gap-2 bg-[var(--paper-ink)] px-4 font-sans text-[13.5px] font-medium text-[var(--paper-raised)] transition-colors duration-150 hover:bg-[var(--vermilion-dark)]"
+                className="inline-flex min-h-[44px] min-w-[144px] items-center justify-center gap-2 bg-[var(--accent-signal)] px-4 font-sans text-[13.5px] font-semibold text-[var(--accent-on-signal)] transition-opacity duration-150 hover:opacity-90"
               >
                 {traceState === 'playing' ? (
                   <>
-                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pause className="h-4 w-4" aria-hidden="true" />
                     Pause trace
                   </>
                 ) : traceState === 'paused' ? (
                   <>
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Play className="h-4 w-4" aria-hidden="true" />
                     Resume trace
                   </>
                 ) : (
                   <>
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Play className="h-4 w-4" aria-hidden="true" />
                     Trace a request
                   </>
                 )}
               </button>
 
-              <div className="inline-flex items-center border border-[var(--paper-rule)] bg-[var(--paper-raised)]">
+              <div className="inline-flex items-center border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <button
                   type="button"
                   onClick={() => stepHop(-1)}
-                  className="inline-flex min-h-[42px] items-center gap-1 px-3 font-sans text-[13.5px] text-[var(--paper-ink)] transition-colors duration-150 hover:bg-[var(--paper-sunken)]"
+                  className="inline-flex min-h-[44px] items-center gap-1 px-3 font-sans text-[13.5px] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
                   aria-label="Previous request hop"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   Previous
                 </button>
-                <span className="h-5 w-[1px] bg-[var(--paper-rule)]" aria-hidden="true" />
+                <span className="h-6 w-[1px] bg-[var(--border-hairline)]" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => stepHop(1)}
-                  className="inline-flex min-h-[42px] items-center gap-1 px-3 font-sans text-[13.5px] text-[var(--paper-ink)] transition-colors duration-150 hover:bg-[var(--paper-sunken)]"
+                  className="inline-flex min-h-[44px] items-center gap-1 px-3 font-sans text-[13.5px] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
                   aria-label="Next request hop"
                 >
                   Next
@@ -420,26 +748,26 @@ export function AwsVpcSection({
                 </button>
               </div>
 
-              <span className="px-1 font-sans text-[13px] text-[var(--paper-muted)]">
+              <span className="px-1 font-mono text-[12px] text-[var(--text-secondary)]">
                 Hop {hopInfo.stepNum} of {AWS_HOPS.length}
               </span>
             </div>
           )}
         </div>
 
-        {/* Non-color boundary key (when not in simulation) */}
+        {/* Non-color boundary key */}
         {mode !== 'simulate' && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-[12px] text-[var(--paper-muted)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-[12px] text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-[2px] w-4 bg-[#1D1E1A]" aria-hidden="true" />
+              <span className="inline-block h-[2px] w-4 bg-[var(--text-primary)]" aria-hidden="true" />
               Public (IGW)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block w-4 border-t-2 border-dashed border-[#33577A]" aria-hidden="true" />
+              <span className="inline-block w-4 border-t-2 border-dashed border-[var(--accent-steel)]" aria-hidden="true" />
               Private subnet
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-[4px] w-4 border-y border-[#1D1E1A]" aria-hidden="true" />
+              <span className="inline-block h-[4px] w-4 border-y border-[var(--text-primary)]" aria-hidden="true" />
               Isolated DB
             </span>
           </div>
@@ -450,33 +778,40 @@ export function AwsVpcSection({
       {mode === 'simulate' && allowSimulation ? (
         <AwsFailureSimulation reducedMotion={effectiveReduced} />
       ) : isWide ? (
-        <div className="border-y border-[var(--paper-rule)] bg-[var(--paper-raised)] px-3 py-4 sm:px-5">
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-4 sm:px-5">
           <svg
-            viewBox="0 0 960 520"
+            viewBox="0 0 980 536"
             className="h-auto w-full select-none"
             role="img"
             aria-label="Full-width AWS VPC architectural cutaway showing Internet ingress, External ALB in public subnets, NGINX Web Tier across Availability Zones A and B, Internal ALB, Node.js App Tier, isolated Amazon RDS MySQL, and supporting CodePipeline/SSM/CloudWatch services."
           >
             <defs>
               <marker id="aws-req-arrow" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
-                <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#FF6747" />
+                <path d="M 0 0 L 7 3.5 L 0 7 z" fill="var(--accent-signal-bright)" />
               </marker>
               <marker id="aws-dim-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                <path d="M 0 0 L 6 3 L 0 6 z" fill="#9D998F" />
+                <path d="M 0 0 L 6 3 L 0 6 z" fill="var(--text-secondary)" />
               </marker>
               <pattern id="aws-iso-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(29,30,26,0.065)" strokeWidth="1.5" />
+                <line x1="0" y1="0" x2="0" y2="8" stroke="var(--border-hairline)" strokeWidth="1.5" />
               </pattern>
             </defs>
 
             {/* VPC Perimeter Header */}
-            <text x="18" y="23" fontFamily="IBM Plex Mono, monospace" fontSize="10" fontWeight="500" fill="#1D1E1A">
+            <text
+              x="16"
+              y="26"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="11"
+              fontWeight="600"
+              fill="var(--text-primary)"
+            >
               {mode === 'infra'
                 ? 'VPC · 192.168.0.0/16 · 8 SUBNETS · 2 AZs'
                 : 'AMAZON VPC · MULTI-AZ TOPOLOGY'}
             </text>
 
-            {/* ① Internet Ingress (outside VPC frame) */}
+            {/* ① Internet Ingress (height >= 36px hit rect) */}
             <g
               role="button"
               tabIndex={0}
@@ -487,59 +822,126 @@ export function AwsVpcSection({
               className="cursor-pointer focus:outline-none"
             >
               <rect
-                x="312"
-                y="4"
-                width="168"
-                height="28"
-                fill={activeHop === 1 ? '#1D1E1A' : '#F2EFE7'}
-                stroke={hopReached(1) ? '#FF6747' : '#1D1E1A'}
-                strokeWidth={activeHop === 1 ? '2.2' : '1.5'}
+                x="304"
+                y="2"
+                width="184"
+                height="36"
+                fill={activeHop === 1 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                stroke={activeHop === 1 || hopReached(1) ? 'var(--accent-signal)' : 'var(--text-primary)'}
+                strokeWidth={activeHop === 1 ? '2.4' : '1.5'}
               />
               <text
                 x="396"
-                y="22"
+                y="24"
                 textAnchor="middle"
                 fontFamily="IBM Plex Sans, sans-serif"
-                fontSize="11.5"
+                fontSize="12"
                 fontWeight="600"
-                fill={activeHop === 1 ? '#F2F0E9' : '#1D1E1A'}
+                fill="var(--text-primary)"
               >
                 1. Internet → IGW
               </text>
             </g>
 
-            {/* Main VPC Perimeter (left 756px) + Supporting Out-of-band Rail (right 176px) */}
-            <rect x="18" y="40" width="756" height="466" fill="#F2EFE7" stroke="#1D1E1A" strokeWidth="1.6" />
+            {/* Main VPC Perimeter */}
+            <rect
+              x="16"
+              y="46"
+              width="756"
+              height="478"
+              fill="var(--bg-primary)"
+              stroke="var(--text-primary)"
+              strokeWidth="1.6"
+            />
 
             {/* Two Availability Zone Columns (AZ-A & AZ-B) */}
-            <rect x="32" y="52" width="356" height="442" fill="none" stroke="#D0CCC0" strokeWidth="1" />
-            <text x="44" y="68" fontFamily="IBM Plex Mono, monospace" fontSize="9.5" fontWeight="500" fill="#56564E">
+            <rect
+              x="30"
+              y="58"
+              width="356"
+              height="454"
+              fill="none"
+              stroke="var(--border-hairline)"
+              strokeWidth="1.1"
+            />
+            <text
+              x="42"
+              y="74"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="10.5"
+              fontWeight="600"
+              fill="var(--text-secondary)"
+            >
               AVAILABILITY ZONE A
             </text>
 
-            <rect x="404" y="52" width="356" height="442" fill="none" stroke="#D0CCC0" strokeWidth="1" />
-            <text x="748" y="68" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="9.5" fontWeight="500" fill="#56564E">
+            <rect
+              x="402"
+              y="58"
+              width="356"
+              height="454"
+              fill="none"
+              stroke="var(--border-hairline)"
+              strokeWidth="1.1"
+            />
+            <text
+              x="746"
+              y="74"
+              textAnchor="end"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="10.5"
+              fontWeight="600"
+              fill="var(--text-secondary)"
+            >
               AVAILABILITY ZONE B
             </text>
 
             {/* ── BAND 1: PUBLIC SUBNETS ── */}
-            <rect x="42" y="76" width="336" height="78" fill="#E9E5DA" stroke="#1D1E1A" strokeWidth="1.2" />
-            <text x="52" y="92" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="#1D1E1A">
-              {mode === 'infra' ? 'PUBLIC · 192.168.1.0/24 · NAT GW-A' : 'PUBLIC SUBNET'}
+            <rect
+              x="40"
+              y="82"
+              width="336"
+              height="82"
+              fill="var(--bg-surface)"
+              stroke="var(--text-primary)"
+              strokeWidth="1.2"
+            />
+            <text
+              x="50"
+              y="99"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="10.5"
+              fill="var(--text-primary)"
+            >
+              {mode === 'infra' ? 'PUBLIC · 192.168.1.0/24 · NAT-A' : 'PUBLIC SUBNET'}
             </text>
 
-            <rect x="414" y="76" width="336" height="78" fill="#E9E5DA" stroke="#1D1E1A" strokeWidth="1.2" />
-            <text x="740" y="92" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="#1D1E1A">
-              {mode === 'infra' ? 'PUBLIC · 192.168.2.0/24 · NAT GW-B' : 'PUBLIC SUBNET'}
+            <rect
+              x="412"
+              y="82"
+              width="336"
+              height="82"
+              fill="var(--bg-surface)"
+              stroke="var(--text-primary)"
+              strokeWidth="1.2"
+            />
+            <text
+              x="738"
+              y="99"
+              textAnchor="end"
+              fontFamily="IBM Plex Mono, monospace"
+              fontSize="10.5"
+              fill="var(--text-primary)"
+            >
+              {mode === 'infra' ? 'PUBLIC · 192.168.2.0/24 · NAT-B' : 'PUBLIC SUBNET'}
             </text>
 
-            {/* NAT Gateways revealed cleanly in infra mode */}
             {mode === 'infra' && (
-              <g fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
-                <rect x="52" y="106" width="84" height="24" fill="#F2EFE7" stroke="#56564E" strokeWidth="1" />
-                <text x="94" y="121" textAnchor="middle">NAT GW-A</text>
-                <rect x="656" y="106" width="84" height="24" fill="#F2EFE7" stroke="#56564E" strokeWidth="1" />
-                <text x="698" y="121" textAnchor="middle">NAT GW-B</text>
+              <g fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
+                <rect x="50" y="114" width="90" height="28" fill="var(--bg-elevated)" stroke="var(--text-secondary)" strokeWidth="1" />
+                <text x="95" y="132" textAnchor="middle">NAT GW-A</text>
+                <rect x="648" y="114" width="90" height="28" fill="var(--bg-elevated)" stroke="var(--text-secondary)" strokeWidth="1" />
+                <text x="693" y="132" textAnchor="middle">NAT GW-B</text>
               </g>
             )}
 
@@ -554,22 +956,22 @@ export function AwsVpcSection({
               className="cursor-pointer focus:outline-none"
             >
               <rect
-                x="246"
-                y="102"
-                width="300"
-                height="40"
-                fill={activeHop === 2 ? '#1D1E1A' : '#F8F6F0'}
-                stroke={hopReached(2) ? '#FF6747' : '#1D1E1A'}
-                strokeWidth={activeHop === 2 ? '2.4' : hopReached(2) ? '1.9' : '1.3'}
+                x="240"
+                y="110"
+                width="312"
+                height="44"
+                fill={activeHop === 2 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                stroke={hopReached(2) ? 'var(--accent-signal)' : 'var(--text-primary)'}
+                strokeWidth={activeHop === 2 ? '2.5' : hopReached(2) ? '1.9' : '1.4'}
               />
               <text
                 x="396"
-                y="126"
+                y="136"
                 textAnchor="middle"
                 fontFamily="IBM Plex Sans, sans-serif"
                 fontSize="12.5"
                 fontWeight="600"
-                fill={activeHop === 2 ? '#F2F0E9' : '#1D1E1A'}
+                fill="var(--text-primary)"
               >
                 2. External Application Load Balancer
               </text>
@@ -586,30 +988,30 @@ export function AwsVpcSection({
               className="cursor-pointer focus:outline-none"
             >
               <rect
-                x="42"
-                y="170"
+                x="40"
+                y="178"
                 width="336"
-                height="84"
-                fill="rgba(51, 87, 122, 0.06)"
-                stroke="#33577A"
-                strokeWidth="1.2"
+                height="86"
+                fill="var(--bg-surface)"
+                stroke="var(--accent-steel)"
+                strokeWidth="1.3"
                 strokeDasharray="5 3"
               />
-              <text x="52" y="186" fontFamily="IBM Plex Mono, monospace" fontSize="8.8" fill="#33577A">
+              <text x="50" y="196" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--accent-steel)">
                 {mode === 'infra' ? 'WEB · 192.168.3.0/24 · ASG (1–4)' : 'WEB TIER · PRIVATE'}
               </text>
 
               <rect
-                x="414"
-                y="170"
+                x="412"
+                y="178"
                 width="336"
-                height="84"
-                fill="rgba(51, 87, 122, 0.06)"
-                stroke="#33577A"
-                strokeWidth="1.2"
+                height="86"
+                fill="var(--bg-surface)"
+                stroke="var(--accent-steel)"
+                strokeWidth="1.3"
                 strokeDasharray="5 3"
               />
-              <text x="740" y="186" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="8.8" fill="#33577A">
+              <text x="738" y="196" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--accent-steel)">
                 {mode === 'infra' ? 'WEB · 192.168.4.0/24 · ASG (1–4)' : 'WEB TIER · PRIVATE'}
               </text>
 
@@ -620,21 +1022,21 @@ export function AwsVpcSection({
                 <g key={az}>
                   <rect
                     x={x}
-                    y="198"
+                    y="208"
                     width="224"
-                    height="42"
-                    fill={activeHop === 3 ? '#1D1E1A' : '#F8F6F0'}
-                    stroke={hopReached(3) ? '#FF6747' : '#33577A'}
-                    strokeWidth={activeHop === 3 ? '2.4' : hopReached(3) ? '1.8' : '1.2'}
+                    height="44"
+                    fill={activeHop === 3 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                    stroke={hopReached(3) ? 'var(--accent-signal)' : 'var(--accent-steel)'}
+                    strokeWidth={activeHop === 3 ? '2.5' : hopReached(3) ? '1.8' : '1.3'}
                   />
                   <text
                     x={x + 112}
-                    y="223"
+                    y="234"
                     textAnchor="middle"
                     fontFamily="IBM Plex Sans, sans-serif"
                     fontSize="12"
                     fontWeight="600"
-                    fill={activeHop === 3 ? '#F2F0E9' : '#1D1E1A'}
+                    fill="var(--text-primary)"
                   >
                     3. NGINX Web Tier (AZ-{az})
                   </text>
@@ -645,34 +1047,34 @@ export function AwsVpcSection({
             {/* ── BAND 3: INTERNAL ALB + PRIVATE APP TIER ── */}
             <g>
               <rect
-                x="42"
-                y="302"
+                x="40"
+                y="314"
                 width="336"
                 height="92"
-                fill="rgba(51, 87, 122, 0.09)"
-                stroke="#33577A"
-                strokeWidth="1.2"
+                fill="var(--bg-surface)"
+                stroke="var(--accent-steel)"
+                strokeWidth="1.3"
                 strokeDasharray="5 3"
               />
-              <text x="52" y="318" fontFamily="IBM Plex Mono, monospace" fontSize="8.8" fill="#33577A">
+              <text x="50" y="331" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--accent-steel)">
                 {mode === 'infra' ? 'APP · 192.168.5.0/24 · :3200' : 'APP TIER · PRIVATE'}
               </text>
 
               <rect
-                x="414"
-                y="302"
+                x="412"
+                y="314"
                 width="336"
                 height="92"
-                fill="rgba(51, 87, 122, 0.09)"
-                stroke="#33577A"
-                strokeWidth="1.2"
+                fill="var(--bg-surface)"
+                stroke="var(--accent-steel)"
+                strokeWidth="1.3"
                 strokeDasharray="5 3"
               />
-              <text x="740" y="318" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="8.8" fill="#33577A">
+              <text x="738" y="331" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--accent-steel)">
                 {mode === 'infra' ? 'APP · 192.168.6.0/24 · :3200' : 'APP TIER · PRIVATE'}
               </text>
 
-              {/* ④ Internal ALB cleanly between Web and App bands */}
+              {/* ④ Internal ALB */}
               <g
                 role="button"
                 tabIndex={0}
@@ -683,22 +1085,22 @@ export function AwsVpcSection({
                 className="cursor-pointer focus:outline-none"
               >
                 <rect
-                  x="266"
-                  y="258"
-                  width="260"
-                  height="36"
-                  fill={activeHop === 4 ? '#1D1E1A' : '#F8F6F0'}
-                  stroke={hopReached(4) ? '#FF6747' : '#33577A'}
-                  strokeWidth={activeHop === 4 ? '2.4' : hopReached(4) ? '1.8' : '1.3'}
+                  x="262"
+                  y="270"
+                  width="268"
+                  height="38"
+                  fill={activeHop === 4 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                  stroke={hopReached(4) ? 'var(--accent-signal)' : 'var(--accent-steel)'}
+                  strokeWidth={activeHop === 4 ? '2.5' : hopReached(4) ? '1.8' : '1.4'}
                 />
                 <text
                   x="396"
-                  y="280"
+                  y="293"
                   textAnchor="middle"
                   fontFamily="IBM Plex Sans, sans-serif"
                   fontSize="12"
                   fontWeight="600"
-                  fill={activeHop === 4 ? '#F2F0E9' : '#1D1E1A'}
+                  fill="var(--text-primary)"
                 >
                   4. Internal ALB (/api/*)
                 </text>
@@ -721,21 +1123,21 @@ export function AwsVpcSection({
                   <g key={az}>
                     <rect
                       x={x}
-                      y="336"
+                      y="348"
                       width="224"
-                      height="42"
-                      fill={activeHop === 5 ? '#1D1E1A' : '#F8F6F0'}
-                      stroke={hopReached(5) ? '#FF6747' : '#33577A'}
-                      strokeWidth={activeHop === 5 ? '2.4' : hopReached(5) ? '1.8' : '1.2'}
+                      height="44"
+                      fill={activeHop === 5 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                      stroke={hopReached(5) ? 'var(--accent-signal)' : 'var(--accent-steel)'}
+                      strokeWidth={activeHop === 5 ? '2.5' : hopReached(5) ? '1.8' : '1.3'}
                     />
                     <text
                       x={x + 112}
-                      y="361"
+                      y="374"
                       textAnchor="middle"
                       fontFamily="IBM Plex Sans, sans-serif"
                       fontSize="12"
                       fontWeight="600"
-                      fill={activeHop === 5 ? '#F2F0E9' : '#1D1E1A'}
+                      fill="var(--text-primary)"
                     >
                       5. Node.js App Tier (AZ-{az})
                     </text>
@@ -754,178 +1156,180 @@ export function AwsVpcSection({
               onKeyDown={(e) => handleSvgKeyDown(e, AWS_HOPS[5])}
               className="cursor-pointer focus:outline-none"
             >
-              <rect x="42" y="408" width="336" height="72" fill="url(#aws-iso-hatch)" stroke="#1D1E1A" strokeWidth="1.5" />
-              <rect x="46" y="412" width="328" height="64" fill="none" stroke="#1D1E1A" strokeWidth="0.7" />
-              <text x="54" y="427" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="#1D1E1A">
-                {mode === 'infra' ? 'ISOLATED · 192.168.7.0/24 · No IGW/NAT' : 'ISOLATED DB SUBNET'}
+              <rect x="40" y="422" width="336" height="78" fill="url(#aws-iso-hatch)" stroke="var(--text-primary)" strokeWidth="1.6" />
+              <rect x="44" y="426" width="328" height="70" fill="none" stroke="var(--text-primary)" strokeWidth="0.8" />
+              <text x="52" y="442" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-primary)">
+                {mode === 'infra' ? 'ISOLATED · 192.168.7.0/24' : 'ISOLATED DB SUBNET'}
               </text>
 
-              <rect x="414" y="408" width="336" height="72" fill="url(#aws-iso-hatch)" stroke="#1D1E1A" strokeWidth="1.5" />
-              <rect x="418" y="412" width="328" height="64" fill="none" stroke="#1D1E1A" strokeWidth="0.7" />
-              <text x="740" y="427" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="#1D1E1A">
-                {mode === 'infra' ? 'ISOLATED · 192.168.8.0/24 · No IGW/NAT' : 'ISOLATED DB SUBNET'}
+              <rect x="412" y="422" width="336" height="78" fill="url(#aws-iso-hatch)" stroke="var(--text-primary)" strokeWidth="1.6" />
+              <rect x="416" y="426" width="328" height="70" fill="none" stroke="var(--text-primary)" strokeWidth="0.8" />
+              <text x="738" y="442" textAnchor="end" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-primary)">
+                {mode === 'infra' ? 'ISOLATED · 192.168.8.0/24' : 'ISOLATED DB SUBNET'}
               </text>
 
               <rect
-                x="216"
-                y="434"
-                width="360"
-                height="36"
-                fill={activeHop === 6 ? '#1D1E1A' : '#F8F6F0'}
-                stroke={hopReached(6) ? '#FF6747' : '#1D1E1A'}
-                strokeWidth={activeHop === 6 ? '2.4' : hopReached(6) ? '1.9' : '1.4'}
+                x="208"
+                y="450"
+                width="376"
+                height="40"
+                fill={activeHop === 6 ? 'var(--bg-elevated)' : 'var(--bg-primary)'}
+                stroke={hopReached(6) ? 'var(--accent-signal)' : 'var(--text-primary)'}
+                strokeWidth={activeHop === 6 ? '2.5' : hopReached(6) ? '1.9' : '1.5'}
               />
               <text
                 x="396"
-                y="456"
+                y="475"
                 textAnchor="middle"
                 fontFamily="IBM Plex Sans, sans-serif"
-                fontSize="12"
+                fontSize="12.5"
                 fontWeight="600"
-                fill={activeHop === 6 ? '#F2F0E9' : '#1D1E1A'}
+                fill="var(--text-primary)"
               >
                 6. Amazon RDS MySQL (:3306 · App SG Only)
               </text>
             </g>
 
-            {/* ── SUPPORTING OUT-OF-BAND INFRASTRUCTURE RAIL (same topology across modes) ── */}
-            <g opacity={mode === 'infra' ? 1 : 0.62}>
+            {/* ── SUPPORTING OUT-OF-BAND INFRASTRUCTURE RAIL (High Contrast >= 10.5px) ── */}
+            <g opacity={mode === 'infra' ? 1 : 0.92}>
               <rect
-                x="788"
-                y="40"
-                width="156"
-                height="466"
-                fill={mode === 'infra' ? '#EAE6DB' : '#F2EFE7'}
-                stroke={mode === 'infra' ? '#33577A' : '#D0CCC0'}
-                strokeWidth="1.2"
+                x="786"
+                y="46"
+                width="178"
+                height="478"
+                fill="var(--bg-primary)"
+                stroke={mode === 'infra' ? 'var(--accent-steel)' : 'var(--border-hairline)'}
+                strokeWidth="1.4"
                 strokeDasharray="4 3"
               />
-              <text x="800" y="62" fontFamily="IBM Plex Mono, monospace" fontSize="9.5" fontWeight="600" fill="#33577A">
+              <text
+                x="798"
+                y="68"
+                fontFamily="IBM Plex Mono, monospace"
+                fontSize="10.5"
+                fontWeight="600"
+                fill="var(--accent-steel)"
+              >
                 SUPPORTING SERVICES
               </text>
 
-              {/* CodePipeline / CodeDeploy */}
-              <rect x="800" y="84" width="132" height="106" fill="#F8F6F0" stroke="#56564E" strokeWidth="1.1" />
-              <text x="810" y="103" fontFamily="IBM Plex Sans, sans-serif" fontSize="11.5" fontWeight="600" fill="#1D1E1A">
+              {/* AWS CI/CD */}
+              <rect x="798" y="84" width="154" height="108" fill="var(--bg-surface)" stroke="var(--border-hairline)" strokeWidth="1.2" />
+              <text x="808" y="104" fontFamily="IBM Plex Sans, sans-serif" fontSize="12" fontWeight="600" fill="var(--text-primary)">
                 AWS CI/CD
               </text>
-              <text x="810" y="121" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="124" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 CodePipeline
               </text>
-              <text x="810" y="136" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="141" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 CodeBuild (Node 20)
               </text>
-              <text x="810" y="151" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="158" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 Private S3 Artifacts
               </text>
-              <text x="810" y="166" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="175" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 CodeDeploy Agent
               </text>
-              <line x1="800" y1="158" x2="754" y2="218" stroke="#56564E" strokeWidth="1" strokeDasharray="3 3" />
-              <line x1="800" y1="176" x2="754" y2="348" stroke="#56564E" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="798" y1="162" x2="754" y2="224" stroke="var(--text-secondary)" strokeWidth="1.1" strokeDasharray="3 3" />
+              <line x1="798" y1="178" x2="754" y2="362" stroke="var(--text-secondary)" strokeWidth="1.1" strokeDasharray="3 3" />
 
               {/* SSM Parameter Store */}
-              <rect x="800" y="218" width="132" height="84" fill="#F8F6F0" stroke="#33577A" strokeWidth="1.1" />
-              <text x="810" y="238" fontFamily="IBM Plex Sans, sans-serif" fontSize="11.5" fontWeight="600" fill="#1D1E1A">
+              <rect x="798" y="210" width="154" height="92" fill="var(--bg-surface)" stroke="var(--accent-steel)" strokeWidth="1.2" />
+              <text x="808" y="230" fontFamily="IBM Plex Sans, sans-serif" fontSize="12" fontWeight="600" fill="var(--text-primary)">
                 SSM Store
               </text>
-              <text x="810" y="256" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#33577A">
+              <text x="808" y="250" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--accent-steel)">
                 /nodeapp/db/*
               </text>
-              <text x="810" y="272" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
-                Resolved in CodeBuild
+              <text x="808" y="268" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
+                CodeBuild resolved
               </text>
-              <text x="810" y="287" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="286" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 No committed .env
               </text>
 
               {/* CloudWatch Logs */}
-              <rect x="800" y="330" width="132" height="76" fill="#F8F6F0" stroke="#56564E" strokeWidth="1.1" />
-              <text x="810" y="350" fontFamily="IBM Plex Sans, sans-serif" fontSize="11.5" fontWeight="600" fill="#1D1E1A">
+              <rect x="798" y="320" width="154" height="84" fill="var(--bg-surface)" stroke="var(--border-hairline)" strokeWidth="1.2" />
+              <text x="808" y="340" fontFamily="IBM Plex Sans, sans-serif" fontSize="12" fontWeight="600" fill="var(--text-primary)">
                 CloudWatch
               </text>
-              <text x="810" y="368" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="360" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 NGINX + App Logs
               </text>
-              <text x="810" y="384" fontFamily="IBM Plex Mono, monospace" fontSize="8.5" fill="#56564E">
+              <text x="808" y="378" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 EC2 Log Agent
               </text>
 
               {/* Security Group Chaining summary */}
-              <rect x="800" y="426" width="132" height="62" fill="#F8F6F0" stroke="#1D1E1A" strokeWidth="1" />
-              <text x="810" y="444" fontFamily="IBM Plex Sans, sans-serif" fontSize="11" fontWeight="600" fill="#1D1E1A">
+              <rect x="798" y="422" width="154" height="84" fill="var(--bg-surface)" stroke="var(--text-primary)" strokeWidth="1.1" />
+              <text x="808" y="443" fontFamily="IBM Plex Sans, sans-serif" fontSize="12" fontWeight="600" fill="var(--text-primary)">
                 SG Chaining
               </text>
-              <text x="810" y="460" fontFamily="IBM Plex Mono, monospace" fontSize="8" fill="#56564E">
+              <text x="808" y="464" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fill="var(--text-secondary)">
                 Ext → Web → Int ALB
               </text>
-              <text x="810" y="473" fontFamily="IBM Plex Mono, monospace" fontSize="8" fill="#C43E22">
+              <text x="808" y="484" fontFamily="IBM Plex Mono, monospace" fontSize="10.5" fontWeight="600" fill="var(--accent-signal)">
                 → App → RDS :3306
               </text>
             </g>
 
-            {/* ── PRIMARY REQUEST ROUTE (Full route always visible; active segment emphasized) ── */}
+            {/* ── PRIMARY REQUEST ROUTE ── */}
             <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              {/* Segment 1->2: Internet -> External ALB */}
               <path
-                d="M 396 32 L 396 97"
-                stroke={hopReached(2) ? '#FF6747' : '#9D998F'}
+                d="M 396 38 L 396 105"
+                stroke={hopReached(2) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(2) ? '3.8' : hopReached(2) ? '2.8' : '2.2'}
                 markerEnd={hopReached(2) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
 
-              {/* Segment 2->3: External ALB -> Web Tier (AZ-A & AZ-B, routed clear of subnet labels) */}
               <path
-                d="M 296 142 L 296 156 L 266 156 L 266 193"
-                stroke={hopReached(3) ? '#FF6747' : '#9D998F'}
+                d="M 296 154 L 296 168 L 266 168 L 266 203"
+                stroke={hopReached(3) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(3) ? '3.6' : hopReached(3) ? '2.6' : '2.1'}
                 markerEnd={hopReached(3) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
               <path
-                d="M 496 142 L 496 156 L 526 156 L 526 193"
-                stroke={hopReached(3) ? '#FF6747' : '#9D998F'}
+                d="M 496 154 L 496 168 L 526 168 L 526 203"
+                stroke={hopReached(3) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(3) ? '3.6' : hopReached(3) ? '2.6' : '2.1'}
                 markerEnd={hopReached(3) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
 
-              {/* Segment 3->4: Web Tier -> Internal ALB */}
               <path
-                d="M 208 240 L 208 276 L 261 276"
-                stroke={hopReached(4) ? '#FF6747' : '#9D998F'}
+                d="M 208 252 L 208 289 L 257 289"
+                stroke={hopReached(4) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(4) ? '3.6' : hopReached(4) ? '2.6' : '2.1'}
                 markerEnd={hopReached(4) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
               <path
-                d="M 584 240 L 584 276 L 531 276"
-                stroke={hopReached(4) ? '#FF6747' : '#9D998F'}
+                d="M 584 252 L 584 289 L 535 289"
+                stroke={hopReached(4) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(4) ? '3.6' : hopReached(4) ? '2.6' : '2.1'}
                 markerEnd={hopReached(4) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
 
-              {/* Segment 4->5: Internal ALB -> App Tier (routed clear of subnet labels) */}
               <path
-                d="M 332 294 L 332 316 L 266 316 L 266 331"
-                stroke={hopReached(5) ? '#FF6747' : '#9D998F'}
+                d="M 332 308 L 332 329 L 266 329 L 266 343"
+                stroke={hopReached(5) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(5) ? '3.6' : hopReached(5) ? '2.6' : '2.1'}
                 markerEnd={hopReached(5) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
               <path
-                d="M 460 294 L 460 316 L 526 316 L 526 331"
-                stroke={hopReached(5) ? '#FF6747' : '#9D998F'}
+                d="M 460 308 L 460 329 L 526 329 L 526 343"
+                stroke={hopReached(5) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(5) ? '3.6' : hopReached(5) ? '2.6' : '2.1'}
                 markerEnd={hopReached(5) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
 
-              {/* Segment 5->6: App Tier -> Isolated RDS */}
               <path
-                d="M 266 378 L 266 429"
-                stroke={hopReached(6) ? '#FF6747' : '#9D998F'}
+                d="M 266 392 L 266 445"
+                stroke={hopReached(6) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(6) ? '3.6' : hopReached(6) ? '2.6' : '2.1'}
                 markerEnd={hopReached(6) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
               <path
-                d="M 526 378 L 526 429"
-                stroke={hopReached(6) ? '#FF6747' : '#9D998F'}
+                d="M 526 392 L 526 445"
+                stroke={hopReached(6) ? 'var(--accent-signal-bright)' : 'var(--text-secondary)'}
                 strokeWidth={isCurrentSegment(6) ? '3.6' : hopReached(6) ? '2.6' : '2.1'}
                 markerEnd={hopReached(6) ? 'url(#aws-req-arrow)' : 'url(#aws-dim-arrow)'}
               />
@@ -933,7 +1337,7 @@ export function AwsVpcSection({
           </svg>
         </div>
       ) : (
-        /* Phone Vertical HTML Presentation: service names, zone cues, boundary & explanation inline */
+        /* Phone Vertical HTML Presentation */
         <div className="space-y-1.5" role="list" aria-label="AWS vertical request route">
           {AWS_HOPS.map((hop, idx) => {
             const isSel = activeHop === hop.stepNum
@@ -944,19 +1348,19 @@ export function AwsVpcSection({
                   type="button"
                   onClick={() => selectHop(hop, true)}
                   aria-pressed={isSel}
-                  className={`w-full border p-3.5 text-left transition-colors duration-150 ${
+                  className={`min-h-[44px] w-full border p-3.5 text-left transition-colors duration-150 ${
                     isSel
-                      ? 'border-[var(--vermilion-dark)] bg-[var(--paper-ink)] text-[var(--paper-raised)]'
+                      ? 'border-[var(--accent-signal)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : isDb
-                        ? 'border-2 border-[var(--paper-ink)] bg-[#EAE6DB] text-[var(--paper-ink)]'
-                        : 'border-[var(--paper-rule)] bg-[var(--paper-raised)] text-[var(--paper-ink)]'
+                        ? 'border-2 border-[var(--text-primary)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
-                    <span className={isSel ? 'text-[var(--vermilion)]' : 'text-[var(--vermilion-dark)]'}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px]">
+                    <span className="text-[var(--accent-signal)]">
                       Hop {hop.stepNum} · {hop.boundaryType}
                     </span>
-                    <span className={isSel ? 'text-[#D0CCC0]' : 'text-[var(--paper-muted)]'}>
+                    <span className="text-[var(--text-secondary)]">
                       {hop.zone}
                     </span>
                   </div>
@@ -964,18 +1368,14 @@ export function AwsVpcSection({
                     {hop.label}
                   </div>
                   {isDb && !isSel && (
-                    <div className="mt-1 font-mono text-[11px] text-[var(--vermilion-dark)]">
+                    <div className="mt-1 font-mono text-[11px] text-[var(--accent-signal)]">
                       Isolated boundary · No Internet Gateway or NAT route · Port 3306 from App SG only
                     </div>
                   )}
                   {(mode === 'infra' || isSel) && (
-                    <div
-                      className={`mt-1.5 text-[13.5px] leading-[1.5] ${
-                        isSel ? 'text-[#DEDBD2]' : 'text-[var(--paper-muted)]'
-                      }`}
-                    >
+                    <div className="mt-1.5 text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
                       {mode === 'infra' ? (
-                        <p className="font-mono text-[11px]">{hop.infraSpec}</p>
+                        <p className="font-mono text-[11px] text-[var(--text-primary)]">{hop.infraSpec}</p>
                       ) : (
                         <p>{hop.detail}</p>
                       )}
@@ -988,9 +1388,9 @@ export function AwsVpcSection({
                               type="button"
                               aria-expanded={evidenceOpen}
                               onClick={() => setEvidenceOpen((open) => !open)}
-                              className="inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--vermilion)] bg-[rgba(255,103,71,0.14)] px-3 font-sans text-[13px] font-medium text-[var(--warm-white)]"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--accent-signal)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13px] font-medium text-[var(--text-primary)]"
                             >
-                              <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <FileCode2 className="h-4 w-4" aria-hidden="true" />
                               {evidenceOpen ? 'Hide evidence' : activeEvidence.actionLabel}
                             </button>
                           )}
@@ -998,7 +1398,7 @@ export function AwsVpcSection({
                             href={hop.sourceUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-sans text-[13px] font-medium text-[var(--vermilion)] underline"
+                            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-[13.5px] font-medium text-[var(--accent-signal)] underline underline-offset-4"
                           >
                             {hop.artifactLabel}
                             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1011,6 +1411,10 @@ export function AwsVpcSection({
                 {isSel && showEvidenceInspector && evidenceOpen && activeEvidence && (
                   <NodeEvidencePanel
                     evidence={activeEvidence}
+                    onSelectNode={(nodeId) => {
+                      const target = AWS_HOPS.find((h) => h.id === nodeId)
+                      if (target) selectHop(target, true)
+                    }}
                     inlineCodeRenderer={(txt) => <InlineProse text={txt} />}
                     onClose={() => {
                       setEvidenceOpen(false)
@@ -1022,7 +1426,7 @@ export function AwsVpcSection({
                   <div className="flex justify-center py-0.5" aria-hidden="true">
                     <ArrowDown
                       className={`h-3.5 w-3.5 ${
-                        hopReached(hop.stepNum + 1) ? 'text-[var(--vermilion-dark)]' : 'text-[var(--paper-rule)]'
+                        hopReached(hop.stepNum + 1) ? 'text-[var(--accent-signal)]' : 'text-[var(--border-hairline)]'
                       }`}
                     />
                   </div>
@@ -1035,18 +1439,18 @@ export function AwsVpcSection({
 
       {/* Desktop Hop Readout, Inline Evidence Inspector & Infrastructure Details */}
       {mode !== 'simulate' && isWide && (
-        <div className="border-l-2 border-[var(--vermilion-dark)] bg-[var(--paper-raised)] px-4 py-3.5">
+        <div className="border-l-2 border-[var(--accent-signal)] bg-[var(--bg-surface)] px-4 py-3.5">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="min-h-[96px] lg:col-span-8" role="status" aria-live="polite">
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-sans text-[15.5px] font-semibold text-[var(--paper-ink)]">
+                <span className="font-sans text-[15.5px] font-semibold text-[var(--text-primary)]">
                   {hopInfo.stepNum}. {hopInfo.label}
                 </span>
-                <span className="font-mono text-[11px] text-[var(--paper-muted)]">
+                <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                   {mode === 'infra' ? hopInfo.infraSpec : hopInfo.zone}
                 </span>
               </div>
-              <p className="max-w-[66ch] font-sans text-[15px] leading-[1.55] text-[var(--paper-muted)]">
+              <p className="max-w-[66ch] font-sans text-[15px] leading-[1.55] text-[var(--text-secondary)]">
                 {hopInfo.detail}
               </p>
               <div className="mt-2.5 flex flex-wrap items-center gap-4">
@@ -1056,9 +1460,9 @@ export function AwsVpcSection({
                     type="button"
                     aria-expanded={evidenceOpen}
                     onClick={() => setEvidenceOpen((open) => !open)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--paper-ink)] bg-[var(--paper)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--paper-ink)] transition-colors duration-150 hover:border-[var(--vermilion-dark)] hover:text-[var(--vermilion-dark)]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal)]"
                   >
-                    <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <FileCode2 className="h-4 w-4" aria-hidden="true" />
                     {evidenceOpen ? 'Hide evidence' : activeEvidence.actionLabel}
                   </button>
                 )}
@@ -1067,7 +1471,7 @@ export function AwsVpcSection({
                   href={hopInfo.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-[38px] items-center gap-1 font-sans text-[14px] font-medium text-[var(--steel-dark)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--vermilion-dark)]"
+                  className="inline-flex min-h-[44px] items-center gap-1 font-sans text-[14px] font-medium text-[var(--accent-steel)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-signal)]"
                 >
                   {hopInfo.artifactLabel}
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -1078,7 +1482,7 @@ export function AwsVpcSection({
                   (hopInfo.id === noteRelatedNode || hopInfo.id === 'web' || hopInfo.id === 'external-alb') && (
                     <a
                       href={`#${noteAnchorId}`}
-                      className="inline-flex min-h-[38px] items-center font-sans text-[13.5px] text-[var(--paper-muted)] underline decoration-[var(--paper-rule)] underline-offset-4 hover:text-[var(--paper-ink)]"
+                      className="inline-flex min-h-[44px] items-center font-sans text-[13.5px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--text-primary)]"
                     >
                       Engineering note: {noteTitle} ↓
                     </a>
@@ -1086,8 +1490,8 @@ export function AwsVpcSection({
               </div>
             </div>
 
-            <div className="border-l border-[var(--paper-rule)] pl-4 font-sans text-[13.5px] leading-[1.55] text-[var(--paper-muted)] lg:col-span-4">
-              <div className="mb-1 font-medium text-[var(--paper-ink)]">
+            <div className="border-l border-[var(--border-hairline)] pl-4 font-sans text-[13.5px] leading-[1.55] text-[var(--text-secondary)] lg:col-span-4">
+              <div className="mb-1 font-medium text-[var(--text-primary)]">
                 {mode === 'infra' ? 'Supporting CI/CD & Secrets' : 'Infrastructure details'}
               </div>
               <p>
@@ -1101,6 +1505,10 @@ export function AwsVpcSection({
           {showEvidenceInspector && evidenceOpen && activeEvidence && (
             <NodeEvidencePanel
               evidence={activeEvidence}
+              onSelectNode={(nodeId) => {
+                const target = AWS_HOPS.find((h) => h.id === nodeId)
+                if (target) selectHop(target, true)
+              }}
               inlineCodeRenderer={(txt) => <InlineProse text={txt} />}
               onClose={() => {
                 setEvidenceOpen(false)
@@ -1111,34 +1519,37 @@ export function AwsVpcSection({
         </div>
       )}
 
-      {/* Optional On-Demand Spatial 3D Model (static view at rest, choreographed assembly on opt-in) */}
+      {/* Spatial Inspection (3D WebGL + 2D Fallback + Expanded View Modal) */}
       {showSpatialTrigger && mode !== 'simulate' && (
-        <div className="border-t border-[var(--paper-rule)] pt-5">
-          <div className="bg-[var(--ink-black)] p-4 text-[var(--warm-white)] sm:p-5">
+        <div className="border-t border-[var(--border-hairline)] pt-5">
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 text-[var(--text-primary)] sm:p-5">
             {!showSpatial ? (
               <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
-                <div className="h-[140px] sm:col-span-5 sm:h-[160px]">
+                <div className="h-[150px] bg-[var(--bg-primary)] sm:col-span-5 sm:h-[170px]">
                   <CloudModelPoster
                     isExploded={false}
+                    isIsolated={false}
+                    cameraPreset="isometric"
+                    zoomFactor={1}
                     selectedLayer={spatialLayer}
                     compact
                   />
                 </div>
                 <div className="sm:col-span-7">
-                  <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--ash-muted)]">
-                    Conceptual 3D Inspection
+                  <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                    Spatial Inspection · 3D &amp; 2D Fallback
                   </div>
-                  <div className="mt-1 font-sans text-[16px] font-medium text-[var(--warm-white)]">
+                  <div className="mt-1 font-sans text-[16px] font-semibold text-[var(--text-primary)]">
                     Three-layer spatial model (Ingress, Compute, Storage)
                   </div>
-                  <p className="mt-1 font-sans text-[13.5px] leading-[1.5] text-[var(--ash-muted)]">
-                    Separates the AWS architecture into an upper Ingress plate, dense Compute modules, and a heavy Storage tray. Selecting a layer highlights its node in the diagram above.
+                  <p className="mt-1 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                    Separates the AWS architecture into an upper Ingress plate, dense Compute modules, and an isolated Storage tray. Selecting a layer highlights its node in the VPC diagram above.
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowSpatial(true)}
                     aria-expanded={false}
-                    className="mt-3 inline-flex min-h-[42px] items-center gap-2 border border-[var(--vermilion)] bg-[rgba(255,103,71,0.12)] px-4 font-sans text-[13.5px] font-medium text-[var(--warm-white)] transition-colors duration-150 hover:bg-[var(--vermilion)] hover:text-[var(--ink-black)]"
+                    className="mt-3 inline-flex min-h-[44px] items-center gap-2 border border-[var(--accent-signal)] bg-[var(--bg-elevated)] px-4 font-sans text-[13.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--accent-signal)] hover:text-[var(--accent-on-signal)]"
                   >
                     <Box className="h-4 w-4" aria-hidden="true" />
                     View spatial model
@@ -1147,102 +1558,11 @@ export function AwsVpcSection({
               </div>
             ) : (
               <div>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-sans text-[13px] text-[var(--ash-muted)]">
-                  <div>
-                    <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--vermilion)]">
-                      Conceptual Model
-                    </span>
-                    <span className="mx-2 text-[var(--graphite-edge)]">·</span>
-                    <span>Drag to rotate, click or use 1–3 / arrow keys to inspect</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSpatialExploded((v) => !v)}
-                      aria-pressed={spatialExploded}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 border px-3 font-sans text-[12.5px] transition-colors duration-150 ${
-                        spatialExploded
-                          ? 'border-[var(--vermilion)] bg-[var(--vermilion)] font-medium text-[var(--ink-black)]'
-                          : 'border-[var(--graphite-edge)] bg-[var(--graphite)] text-[var(--warm-white)] hover:border-[var(--vermilion)]'
-                      }`}
-                    >
-                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                      {spatialExploded ? 'Assemble layers' : 'Separate layers'}
-                    </button>
-
-                    {CLOUD_LAYERS.map((layer) => (
-                      <button
-                        key={layer.id}
-                        type="button"
-                        onClick={() => handleSpatialTraySelect(layer.id)}
-                        aria-pressed={spatialLayer === layer.id}
-                        className={`inline-flex min-h-[36px] items-center border px-2.5 font-sans text-[12.5px] transition-colors duration-150 ${
-                          spatialLayer === layer.id
-                            ? 'border-[var(--vermilion)] bg-[rgba(255,103,71,0.16)] text-[var(--vermilion)]'
-                            : 'border-[var(--graphite-edge)] text-[var(--ash-muted)] hover:text-[var(--warm-white)]'
-                        }`}
-                      >
-                        {layer.label}
-                      </button>
-                    ))}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSpatialExploded(false)
-                        setSpatialLayer(null)
-                        setResetSignal((n) => n + 1)
-                      }}
-                      className="inline-flex min-h-[36px] items-center gap-1 border border-[var(--graphite-edge)] px-2.5 font-sans text-[12.5px] text-[var(--ash-muted)] hover:text-[var(--warm-white)]"
-                      aria-label="Reset spatial model pose"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Reset
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowSpatial(false)}
-                      aria-expanded={true}
-                      className="inline-flex min-h-[36px] items-center border border-[var(--graphite-edge)] px-2.5 font-sans text-[12.5px] text-[var(--warm-white)] hover:border-[var(--vermilion)]"
-                    >
-                      Close
-                    </button>
-                  </div>
-                </div>
+                {renderSpatialToolbar(false)}
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
-                  <div className="relative h-[270px] w-full sm:h-[360px] lg:col-span-8 lg:h-[400px]">
-                    {effectiveReduced ? (
-                      <CloudModelPoster
-                        isExploded={spatialExploded}
-                        selectedLayer={spatialLayer}
-                        onSelectLayer={(l) => handleSpatialTraySelect(l)}
-                        compact={!isWide}
-                      />
-                    ) : (
-                      <Suspense
-                        fallback={
-                          <CloudModelPoster
-                            isExploded={spatialExploded}
-                            selectedLayer={spatialLayer}
-                            onSelectLayer={(l) => handleSpatialTraySelect(l)}
-                            compact={!isWide}
-                          />
-                        }
-                      >
-                        <LazyCloudModelScene
-                          isExploded={spatialExploded}
-                          selectedLayer={spatialLayer}
-                          onSelectLayer={(l) => handleSpatialTraySelect(l)}
-                          resetSignal={resetSignal}
-                          playIntro={!effectiveReduced}
-                          reducedMotion={effectiveReduced}
-                          compact={!isWide}
-                        />
-                      </Suspense>
-                    )}
+                  <div className="relative h-[280px] w-full border border-[var(--border-hairline)] bg-[var(--bg-primary)] sm:h-[360px] lg:col-span-8 lg:h-[410px]">
+                    {renderSpatialCanvas(false)}
                   </div>
 
                   {/* Three layers and descriptions always accessible in stable HTML */}
@@ -1254,8 +1574,8 @@ export function AwsVpcSection({
                           key={layer.id}
                           className={`border p-3 transition-colors duration-150 ${
                             isActive
-                              ? 'border-[var(--vermilion)] bg-[var(--graphite)]'
-                              : 'border-[var(--graphite-edge)] bg-[rgba(27,29,26,0.55)]'
+                              ? 'border-[var(--accent-signal)] bg-[var(--bg-elevated)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-primary)]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1263,9 +1583,9 @@ export function AwsVpcSection({
                               type="button"
                               onClick={() => handleSpatialTraySelect(layer.id)}
                               aria-pressed={isActive}
-                              className="text-left font-sans text-[14px] font-semibold text-[var(--warm-white)] hover:text-[var(--vermilion)]"
+                              className="inline-flex min-h-[44px] items-center text-left font-sans text-[14px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent-signal)]"
                             >
-                              <span className="mr-1.5 font-mono text-[11px] text-[var(--vermilion)]">
+                              <span className="mr-1.5 font-mono text-[11px] text-[var(--accent-signal)]">
                                 {layer.indexLabel}
                               </span>
                               {layer.label}
@@ -1273,26 +1593,44 @@ export function AwsVpcSection({
                             <button
                               type="button"
                               onClick={() => handleSpatialTraySelect(layer.id, true)}
-                              className="font-mono text-[10.5px] text-[var(--ash-muted)] underline underline-offset-4 hover:text-[var(--vermilion)]"
+                              className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--accent-signal)]"
                             >
                               Locate in VPC ↑
                             </button>
                           </div>
-                          <p className="mt-1 font-sans text-[12.5px] leading-[1.45] text-[var(--ash-muted)]">
+                          <p className="mt-1 font-sans text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                             {layer.detailRole}
                           </p>
                         </div>
                       )
                     })}
 
-                    <div className="pt-1 font-mono text-[11px] text-[var(--ash-muted)]">
-                      Active tray: <span className="text-[var(--warm-white)]">{activeSpatialSpec.label}</span> →{' '}
-                      <span className="text-[var(--vermilion)]">{hopInfo.label}</span>
+                    <div className="pt-1 font-mono text-[11px] text-[var(--text-secondary)]">
+                      Active tray:{' '}
+                      <span className="text-[var(--text-primary)]">{activeSpatialSpec.label}</span> →{' '}
+                      <span className="text-[var(--accent-signal)]">{hopInfo.label}</span>
                     </div>
                   </div>
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Expanded Spatial Inspection Modal (Escape exits & restores focus) */}
+      {expandedOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Expanded Three-layer AWS Spatial Model"
+          className="fixed inset-0 z-50 flex flex-col bg-[var(--bg-primary)] p-4 sm:p-6"
+        >
+          <div className="mx-auto flex h-full w-full max-w-[1440px] flex-col gap-3">
+            {renderSpatialToolbar(true)}
+            <div className="relative min-h-0 flex-1 border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              {renderSpatialCanvas(true)}
+            </div>
           </div>
         </div>
       )}

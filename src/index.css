@@ -5,8 +5,8 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--ink-black);
-    color: var(--warm-white);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
     scroll-behavior: smooth;
     scroll-padding-top: calc(var(--header-height) + 24px);
     -webkit-font-smoothing: antialiased;
@@ -16,8 +16,8 @@
 
   body {
     margin: 0;
-    background-color: var(--ink-black);
-    color: var(--warm-white);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
     overflow-x: clip;
   }
 
@@ -32,18 +32,20 @@
     touch-action: manipulation;
   }
 
+  summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
   ::selection {
-    background: var(--vermilion);
-    color: var(--ink-black);
+    background: var(--accent-signal);
+    color: var(--bg-primary);
   }
 
   :focus-visible {
-    outline: 2px solid var(--vermilion);
+    outline: 2px solid var(--accent-signal);
     outline-offset: 3px;
-  }
-
-  .surface-paper :focus-visible {
-    outline-color: var(--vermilion-dark);
   }
 }
 
@@ -59,9 +61,12 @@
   left: 1rem;
   top: -6rem;
   z-index: 100;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   padding: 0.65rem 1rem;
-  background: var(--vermilion);
-  color: var(--ink-black);
+  background: var(--accent-signal);
+  color: var(--accent-on-signal);
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 500;
@@ -75,10 +80,10 @@
 /* Editorial prose rhythm (17-19px desktop, 16-18px mobile, 60-68ch measure) */
 .atlas-prose {
   font-family: var(--font-sans);
-  font-size: clamp(1.03125rem, 0.96rem + 0.22vw, 1.1875rem);
-  line-height: 1.65;
+  font-size: clamp(1rem, 0.96rem + 0.22vw, 1.125rem);
+  line-height: 1.62;
   max-width: 65ch;
-  color: var(--paper-ink);
+  color: var(--text-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,12 +106,14 @@
     margin: 7mm;
   }
 
+  html,
   body,
   #root,
   .surface-paper,
-  .sheet-root {
+  .sheet-root,
+  .sheet-page {
     background: #ffffff !important;
-    color: #111111 !important;
+    color: #1a1b18 !important;
   }
 
   header:not(.sheet-page header),
@@ -122,7 +129,7 @@
   }
 
   a:not(.sheet-page a) {
-    color: #111111 !important;
+    color: #1a1b18 !important;
     text-decoration: underline;
   }
 }

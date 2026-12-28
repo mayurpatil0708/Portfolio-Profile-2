@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import type { CameraPresetId, CloudLayerId, CloudModelProps } from '../../types/portfolio'
 import {
+  CAMERA_PRESETS,
   CLOUD_LAYERS,
   INSPECTION_POSES,
   RESTING_ROTATION,
   ROTATION_BOUNDS,
-  type CloudLayerId,
 } from './modelConfig'
 import { CloudModelPoster } from './CloudModelPoster'
 
-interface CloudModelSceneProps {
-  isExploded: boolean
-  selectedLayer: CloudLayerId | null
-  onSelectLayer: (layer: CloudLayerId) => void
-  resetSignal: number
-  playIntro: boolean
-  onIntroComplete?: () => void
-  reducedMotion: boolean
-  compact: boolean
+const MIN_ZOOM = 0.65
+const MAX_ZOOM = 1.75
+
+function clampZoom(z: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
+}
+
+function isLightThemeActive(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.documentElement.dataset.theme === 'light'
 }
 
 function makeTrayPlateTexture(label: string, sublabel: string): THREE.CanvasTexture {
@@ -27,16 +29,17 @@ function makeTrayPlateTexture(label: string, sublabel: string): THREE.CanvasText
   const ctx = canvas.getContext('2d')!
 
   const grad = ctx.createLinearGradient(0, 0, 512, 384)
-  grad.addColorStop(0, 'rgba(116, 152, 186, 0.36)')
-  grad.addColorStop(1, 'rgba(54, 78, 102, 0.24)')
+  grad.addColorStop(0, 'rgba(28, 39, 52, 0.92)')
+  grad.addColorStop(0.55, 'rgba(46, 66, 86, 0.86)')
+  grad.addColorStop(1, 'rgba(22, 30, 39, 0.92)')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 512, 384)
 
-  ctx.strokeStyle = 'rgba(242, 240, 233, 0.22)'
+  ctx.strokeStyle = 'rgba(242, 240, 233, 0.28)'
   ctx.lineWidth = 1.5
   ctx.strokeRect(18, 18, 476, 348)
 
-  ctx.strokeStyle = 'rgba(242, 240, 233, 0.14)'
+  ctx.strokeStyle = 'rgba(242, 240, 233, 0.16)'
   ctx.beginPath()
   for (let x = 64; x < 512; x += 64) {
     ctx.moveTo(x, 28)
@@ -46,7 +49,7 @@ function makeTrayPlateTexture(label: string, sublabel: string): THREE.CanvasText
   }
   ctx.stroke()
 
-  ctx.strokeStyle = 'rgba(255, 103, 71, 0.62)'
+  ctx.strokeStyle = 'rgba(255, 101, 66, 0.72)'
   ctx.lineWidth = 1.5
   const corners: [number, number][] = [
     [32, 32],
@@ -63,11 +66,11 @@ function makeTrayPlateTexture(label: string, sublabel: string): THREE.CanvasText
     ctx.stroke()
   }
 
-  ctx.fillStyle = 'rgba(242, 240, 233, 0.88)'
+  ctx.fillStyle = 'rgba(242, 241, 237, 0.94)'
   ctx.font = '600 18px "IBM Plex Mono", ui-monospace, monospace'
   ctx.fillText(label, 34, 332)
 
-  ctx.fillStyle = 'rgba(196, 193, 184, 0.78)'
+  ctx.fillStyle = 'rgba(189, 202, 214, 0.85)'
   ctx.font = '400 13px "IBM Plex Mono", ui-monospace, monospace'
   ctx.fillText(sublabel, 34, 308)
 
@@ -84,7 +87,7 @@ function makeGroundGridTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   ctx.clearRect(0, 0, 512, 512)
 
-  ctx.strokeStyle = 'rgba(242, 240, 233, 0.24)'
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)'
   ctx.lineWidth = 1
   const step = 32
   for (let i = 0; i <= 512; i += step) {
@@ -116,7 +119,6 @@ function makeContactShadowTexture(): THREE.CanvasTexture {
   canvas.width = 256
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  // Contact shadow paired with soft steel-blue reflected pool under storage tray
   const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 122)
   grad.addColorStop(0, 'rgba(5, 6, 5, 0.88)')
   grad.addColorStop(0.45, 'rgba(18, 24, 30, 0.56)')
@@ -136,9 +138,9 @@ function makeGlowSpriteTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60)
   grad.addColorStop(0, 'rgba(255, 224, 210, 1)')
-  grad.addColorStop(0.24, 'rgba(255, 103, 71, 0.88)')
-  grad.addColorStop(0.58, 'rgba(255, 103, 71, 0.24)')
-  grad.addColorStop(1, 'rgba(255, 103, 71, 0)')
+  grad.addColorStop(0.24, 'rgba(255, 101, 66, 0.88)')
+  grad.addColorStop(0.58, 'rgba(255, 101, 66, 0.24)')
+  grad.addColorStop(1, 'rgba(255, 101, 66, 0)')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 128, 128)
   const tex = new THREE.CanvasTexture(canvas)
@@ -150,34 +152,38 @@ function createFramedTray(
   width: number,
   height: number,
   depth: number,
-  graphiteMat: THREE.Material,
+  frameMat: THREE.Material,
   plateMat: THREE.Material,
   edgeMat: THREE.LineBasicMaterial,
   underRibMat: THREE.Material,
+  geometriesToDispose: THREE.BufferGeometry[],
 ): { group: THREE.Group; edges: THREE.LineSegments } {
   const group = new THREE.Group()
   const rim = 0.14
 
   const railFB = new THREE.BoxGeometry(width, height, rim)
   const railLR = new THREE.BoxGeometry(rim, height, depth - rim * 2)
+  geometriesToDispose.push(railFB, railLR)
 
-  const front = new THREE.Mesh(railFB, graphiteMat)
+  const front = new THREE.Mesh(railFB, frameMat)
   front.position.z = depth / 2 - rim / 2
-  const back = new THREE.Mesh(railFB, graphiteMat)
+  const back = new THREE.Mesh(railFB, frameMat)
   back.position.z = -depth / 2 + rim / 2
-  const left = new THREE.Mesh(railLR, graphiteMat)
+  const left = new THREE.Mesh(railLR, frameMat)
   left.position.x = -width / 2 + rim / 2
-  const right = new THREE.Mesh(railLR, graphiteMat)
+  const right = new THREE.Mesh(railLR, frameMat)
   right.position.x = width / 2 - rim / 2
   group.add(front, back, left, right)
 
   const plateGeo = new THREE.PlaneGeometry(width - rim * 2.02, depth - rim * 2.02)
+  geometriesToDispose.push(plateGeo)
   const plate = new THREE.Mesh(plateGeo, plateMat)
   plate.rotation.x = -Math.PI / 2
   plate.position.y = height * 0.2
   group.add(plate)
 
   const ribGeo = new THREE.BoxGeometry(width * 0.68, 0.025, 0.045)
+  geometriesToDispose.push(ribGeo)
   for (const rz of [-0.42, 0.42]) {
     const rib = new THREE.Mesh(ribGeo, underRibMat)
     rib.position.set(0, -height * 0.45, rz)
@@ -185,15 +191,21 @@ function createFramedTray(
   }
 
   const outerBox = new THREE.BoxGeometry(width, height, depth)
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(outerBox), edgeMat)
+  const edgesGeo = new THREE.EdgesGeometry(outerBox)
   outerBox.dispose()
+  geometriesToDispose.push(edgesGeo)
+  const edges = new THREE.LineSegments(edgesGeo, edgeMat)
   group.add(edges)
 
   return { group, edges }
 }
 
-export default function CloudModelScene({
+export function CloudModelScene({
   isExploded,
+  isIsolated,
+  cameraPreset,
+  zoomFactor,
+  onZoomChange,
   selectedLayer,
   onSelectLayer,
   resetSignal,
@@ -201,7 +213,7 @@ export default function CloudModelScene({
   onIntroComplete,
   reducedMotion,
   compact,
-}: CloudModelSceneProps) {
+}: CloudModelProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const svgOverlayRef = useRef<SVGSVGElement>(null)
@@ -226,27 +238,45 @@ export default function CloudModelScene({
   const [isInspecting, setIsInspecting] = useState(false)
 
   const explodedRef = useRef(isExploded)
+  const isolatedRef = useRef(isIsolated)
+  const presetRef = useRef<CameraPresetId>(cameraPreset)
+  const zoomPropRef = useRef(clampZoom(zoomFactor))
   const selectedRef = useRef<CloudLayerId | null>(selectedLayer)
   const reducedRef = useRef(reducedMotion)
   const compactRef = useRef(compact)
   const onSelectRef = useRef(onSelectLayer)
+  const onZoomChangeRef = useRef(onZoomChange)
   const onIntroDoneRef = useRef(onIntroComplete)
 
   explodedRef.current = isExploded
+  isolatedRef.current = isIsolated
+  presetRef.current = cameraPreset
+  zoomPropRef.current = clampZoom(zoomFactor)
   selectedRef.current = selectedLayer
   reducedRef.current = reducedMotion
   compactRef.current = compact
   onSelectRef.current = onSelectLayer
+  onZoomChangeRef.current = onZoomChange
   onIntroDoneRef.current = onIntroComplete
 
+  const initialPreset = CAMERA_PRESETS[cameraPreset] ?? RESTING_ROTATION
+  const initialZoom = clampZoom(zoomFactor)
+
   const poseRef = useRef({
-    yaw: RESTING_ROTATION.yaw as number,
-    pitch: RESTING_ROTATION.pitch as number,
-    targetYaw: RESTING_ROTATION.yaw as number,
-    targetPitch: RESTING_ROTATION.pitch as number,
+    yaw: initialPreset.yaw as number,
+    pitch: initialPreset.pitch as number,
+    targetYaw: initialPreset.yaw as number,
+    targetPitch: initialPreset.pitch as number,
     velYaw: 0,
     velPitch: 0,
-    explode: isExploded ? 1 : 0,
+    zoom: initialZoom,
+    targetZoom: initialZoom,
+    explode: isExploded ? 1 : (CAMERA_PRESETS[cameraPreset]?.separation ?? 0),
+    isoOpacity: {
+      ingress: 1,
+      compute: 1,
+      storage: 1,
+    } as Record<CloudLayerId, number>,
     introProgress: playIntro && !reducedMotion ? 0 : 1,
     signalT: playIntro && !reducedMotion ? 0 : 0.58,
     introSignaled: !playIntro || reducedMotion,
@@ -257,12 +287,29 @@ export default function CloudModelScene({
 
   const kickRenderRef = useRef<() => void>(() => {})
 
-  // Deliberate inspection pose when a layer is selected (unless user manually rotated)
+  // Sync cameraPreset changes cleanly
+  useEffect(() => {
+    const p = poseRef.current
+    const preset = CAMERA_PRESETS[cameraPreset] ?? RESTING_ROTATION
+    p.userRotated = false
+    p.targetYaw = preset.yaw
+    p.targetPitch = preset.pitch
+    p.velYaw = 0
+    p.velPitch = 0
+    if (reducedRef.current) {
+      p.yaw = preset.yaw
+      p.pitch = preset.pitch
+    }
+    p.needsRender = true
+    kickRenderRef.current()
+  }, [cameraPreset])
+
+  // Deliberate inspection pose when a layer is selected (in isometric mode unless user manually rotated)
   useEffect(() => {
     const p = poseRef.current
     if (selectedLayer) {
-      const inspectPose = INSPECTION_POSES[selectedLayer]
-      if (!p.userRotated) {
+      if (!p.userRotated && presetRef.current === 'isometric') {
+        const inspectPose = INSPECTION_POSES[selectedLayer]
         p.targetYaw = inspectPose.yaw
         p.targetPitch = inspectPose.pitch
         if (reducedRef.current) {
@@ -271,33 +318,49 @@ export default function CloudModelScene({
         }
       }
     } else if (!p.userRotated) {
-      p.targetYaw = RESTING_ROTATION.yaw
-      p.targetPitch = RESTING_ROTATION.pitch
+      const preset = CAMERA_PRESETS[presetRef.current] ?? RESTING_ROTATION
+      p.targetYaw = preset.yaw
+      p.targetPitch = preset.pitch
       if (reducedRef.current) {
-        p.yaw = RESTING_ROTATION.yaw
-        p.pitch = RESTING_ROTATION.pitch
+        p.yaw = preset.yaw
+        p.pitch = preset.pitch
       }
     }
     p.needsRender = true
     kickRenderRef.current()
   }, [selectedLayer])
 
+  // Sync zoomFactor prop changes smoothly
+  useEffect(() => {
+    const p = poseRef.current
+    const nextZoom = clampZoom(zoomFactor)
+    p.targetZoom = nextZoom
+    if (reducedRef.current) {
+      p.zoom = nextZoom
+    }
+    p.needsRender = true
+    kickRenderRef.current()
+  }, [zoomFactor])
+
   useEffect(() => {
     poseRef.current.needsRender = true
     kickRenderRef.current()
-  }, [isExploded, reducedMotion, compact])
+  }, [isExploded, isIsolated, reducedMotion, compact])
 
   useEffect(() => {
     if (resetSignal === 0) return
     const p = poseRef.current
+    const preset = CAMERA_PRESETS[presetRef.current] ?? RESTING_ROTATION
     p.userRotated = false
-    p.targetYaw = RESTING_ROTATION.yaw
-    p.targetPitch = RESTING_ROTATION.pitch
+    p.targetYaw = preset.yaw
+    p.targetPitch = preset.pitch
     p.velYaw = 0
     p.velPitch = 0
+    p.targetZoom = clampZoom(zoomPropRef.current)
     if (reducedRef.current) {
-      p.yaw = RESTING_ROTATION.yaw
-      p.pitch = RESTING_ROTATION.pitch
+      p.yaw = preset.yaw
+      p.pitch = preset.pitch
+      p.zoom = p.targetZoom
     }
     p.needsRender = true
     kickRenderRef.current()
@@ -331,34 +394,31 @@ export default function CloudModelScene({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.14
+    renderer.toneMappingExposure = 1.16
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(20.5, 1, 0.1, 60)
 
-    // Warm key light + controlled steel rim + dim-display fill
-    const hemi = new THREE.HemisphereLight(0xf2efe4, 0x181a18, 1.05)
+    const hemi = new THREE.HemisphereLight(0xf2efe4, 0x1b1e22, 1.15)
     scene.add(hemi)
 
-    const keyLight = new THREE.DirectionalLight(0xfff3de, 2.55)
+    const keyLight = new THREE.DirectionalLight(0xfff4e2, 2.65)
     keyLight.position.set(-4.8, 7.2, 6.2)
     scene.add(keyLight)
 
-    const rimLight = new THREE.DirectionalLight(0x95bbd9, 1.55)
+    const rimLight = new THREE.DirectionalLight(0x8db8dc, 1.7)
     rimLight.position.set(5.6, 3.0, -5.0)
     scene.add(rimLight)
 
-    const underFill = new THREE.DirectionalLight(0x5b635e, 0.62)
+    const underFill = new THREE.DirectionalLight(0x636c73, 0.7)
     underFill.position.set(1.5, -5.0, 3.2)
     scene.add(underFill)
 
-    // Reflected pool illumination beneath storage tray
-    const storageUnderLight = new THREE.PointLight(0x7ea0c0, 0.85, 2.8, 2.0)
+    const storageUnderLight = new THREE.PointLight(0x7ea0c0, 0.9, 2.8, 2.0)
     storageUnderLight.position.set(-0.2, -1.52, 0.1)
     scene.add(storageUnderLight)
 
-    // Tightly localized vermilion light around active moving signal
-    const signalLight = new THREE.PointLight(0xff6747, 1.65, 2.3, 2.0)
+    const signalLight = new THREE.PointLight(0xff6542, 1.75, 2.4, 2.0)
     scene.add(signalLight)
 
     const root = new THREE.Group()
@@ -376,101 +436,102 @@ export default function CloudModelScene({
     const texPlate3 = makeTrayPlateTexture('03 // STORAGE', 'RDS · BOUNDARY')
     texturesToDispose.push(texGrid, texShadow, texGlow, texPlate1, texPlate2, texPlate3)
 
-    const graphiteMat = new THREE.MeshStandardMaterial({
-      color: 0x222521,
-      roughness: 0.54,
-      metalness: 0.36,
-    })
-    const heavyPlinthMat = new THREE.MeshStandardMaterial({
-      color: 0x1b1d1a,
-      roughness: 0.62,
-      metalness: 0.32,
-    })
-    const darkModuleMat = new THREE.MeshStandardMaterial({
-      color: 0x2c302b,
-      roughness: 0.42,
-      metalness: 0.48,
-    })
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x8d938a,
-      roughness: 0.32,
-      metalness: 0.78,
-    })
-    const underRibMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4039,
-      roughness: 0.48,
-      metalness: 0.55,
-    })
-    const signalMatIngress = new THREE.MeshStandardMaterial({
-      color: 0xff6747,
-      emissive: 0xd93e1e,
-      emissiveIntensity: 0.9,
-      roughness: 0.25,
-      metalness: 0.1,
-    })
-    const signalMatCompute = signalMatIngress.clone()
-    const signalMatStorage = signalMatIngress.clone()
-    const signalMatSpine = signalMatIngress.clone()
-
-    // Ingress gets a thin pale-edged rim by default for clear silhouette layering
-    const edgeMats: Record<CloudLayerId, THREE.LineBasicMaterial> = {
-      ingress: new THREE.LineBasicMaterial({ color: 0xb9b7af, transparent: true, opacity: 0.9 }),
-      compute: new THREE.LineBasicMaterial({ color: 0x7b8278, transparent: true, opacity: 0.88 }),
-      storage: new THREE.LineBasicMaterial({ color: 0x70776d, transparent: true, opacity: 0.88 }),
+    // Physical-look materials with specular/clearcoat/metalness contrast per tray
+    const makeLayerMaterialBundle = (
+      layer: CloudLayerId,
+      plateTex: THREE.CanvasTexture,
+      frameHex: number,
+      edgeHex: number,
+    ) => {
+      const frameMat = new THREE.MeshPhysicalMaterial({
+        color: frameHex,
+        roughness: 0.36,
+        metalness: 0.54,
+        clearcoat: 0.32,
+        clearcoatRoughness: 0.28,
+      })
+      const moduleMat = new THREE.MeshPhysicalMaterial({
+        color: 0x2c3136,
+        roughness: 0.34,
+        metalness: 0.58,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.22,
+      })
+      const metalMat = new THREE.MeshPhysicalMaterial({
+        color: 0x9aa2aa,
+        roughness: 0.24,
+        metalness: 0.86,
+        clearcoat: 0.2,
+      })
+      const ribMat = new THREE.MeshStandardMaterial({
+        color: 0x3b4044,
+        roughness: 0.44,
+        metalness: 0.58,
+      })
+      const plateMat = new THREE.MeshPhysicalMaterial({
+        map: plateTex,
+        transparent: true,
+        opacity: layer === 'ingress' ? 0.92 : 0.9,
+        roughness: 0.18,
+        metalness: 0.12,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: edgeHex,
+        transparent: true,
+        opacity: 0.9,
+      })
+      const signalMat = new THREE.MeshStandardMaterial({
+        color: 0xff6542,
+        emissive: 0xd93e1e,
+        emissiveIntensity: 0.95,
+        roughness: 0.22,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 1,
+      })
+      materialsToDispose.push(frameMat, moduleMat, metalMat, ribMat, plateMat, edgeMat, signalMat)
+      return { frameMat, moduleMat, metalMat, ribMat, plateMat, edgeMat, signalMat }
     }
 
-    const plateMat1 = new THREE.MeshStandardMaterial({
-      map: texPlate1,
-      transparent: true,
-      opacity: 0.9,
-      roughness: 0.26,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-    const plateMat2 = new THREE.MeshStandardMaterial({
-      map: texPlate2,
-      transparent: true,
-      opacity: 0.88,
-      roughness: 0.28,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-    const plateMat3 = new THREE.MeshStandardMaterial({
-      map: texPlate3,
-      transparent: true,
-      opacity: 0.88,
-      roughness: 0.28,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
+    const ingressMats = makeLayerMaterialBundle('ingress', texPlate1, 0x23272b, 0xc2c0b8)
+    const computeMats = makeLayerMaterialBundle('compute', texPlate2, 0x202428, 0x7e8791)
+    const storageMats = makeLayerMaterialBundle('storage', texPlate3, 0x191c1f, 0x717982)
 
-    materialsToDispose.push(
-      graphiteMat,
-      heavyPlinthMat,
-      darkModuleMat,
-      steelMat,
-      underRibMat,
-      signalMatIngress,
-      signalMatCompute,
-      signalMatStorage,
-      signalMatSpine,
-      edgeMats.ingress,
-      edgeMats.compute,
-      edgeMats.storage,
-      plateMat1,
-      plateMat2,
-      plateMat3,
-    )
+    const spineSteelMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9aa2aa,
+      roughness: 0.24,
+      metalness: 0.86,
+      clearcoat: 0.22,
+    })
+    const signalMatSpine = new THREE.MeshStandardMaterial({
+      color: 0xff6542,
+      emissive: 0xd93e1e,
+      emissiveIntensity: 0.95,
+      roughness: 0.22,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 1,
+    })
+    const branchMat = new THREE.MeshStandardMaterial({
+      color: 0x779fcc,
+      roughness: 0.34,
+      metalness: 0.38,
+      transparent: true,
+      opacity: 1,
+    })
+    materialsToDispose.push(spineSteelMat, signalMatSpine, branchMat)
 
-    // Restrained fading ground grid + subtle reflected shadow beneath Storage
+    // Restrained fading ground grid + contact shadow beneath Storage
     const gridPlaneGeo = new THREE.PlaneGeometry(6.8, 6.8)
     const gridMat = new THREE.MeshBasicMaterial({
       map: texGrid,
+      color: isLightThemeActive() ? 0x4b5560 : 0xd8d6cf,
       transparent: true,
-      opacity: 0.72,
+      opacity: isLightThemeActive() ? 0.36 : 0.62,
       depthWrite: false,
     })
     const gridMesh = new THREE.Mesh(gridPlaneGeo, gridMat)
@@ -482,7 +543,7 @@ export default function CloudModelScene({
     const shadowMat = new THREE.MeshBasicMaterial({
       map: texShadow,
       transparent: true,
-      opacity: 0.92,
+      opacity: isLightThemeActive() ? 0.34 : 0.9,
       depthWrite: false,
     })
     const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat)
@@ -492,9 +553,26 @@ export default function CloudModelScene({
     geometriesToDispose.push(gridPlaneGeo, shadowGeo)
     materialsToDispose.push(gridMat, shadowMat)
 
-    // Central vertical spine & 4 corner connector pins (flushed strictly inside top/bottom trays)
+    const applyThemeSurfaceTone = () => {
+      const light = isLightThemeActive()
+      gridMat.color.setHex(light ? 0x4b5560 : 0xd8d6cf)
+      gridMat.opacity = light ? 0.36 : 0.62
+      shadowMat.opacity = light ? 0.34 : 0.9
+    }
+
+    const themeObserver = new MutationObserver(() => {
+      applyThemeSurfaceTone()
+      poseRef.current.needsRender = true
+      schedule()
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+
+    // Central vertical spine & 4 corner connector pins
     const spineGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.02, 24)
-    const spineMesh = new THREE.Mesh(spineGeo, steelMat)
+    const spineMesh = new THREE.Mesh(spineGeo, spineSteelMat)
     root.add(spineMesh)
     geometriesToDispose.push(spineGeo)
 
@@ -508,37 +586,33 @@ export default function CloudModelScene({
     ]
     const cornerPins: THREE.Mesh[] = []
     for (const [px, pz] of pinPositions) {
-      const pin = new THREE.Mesh(pinGeo, steelMat)
+      const pin = new THREE.Mesh(pinGeo, spineSteelMat)
       pin.position.set(px, 0, pz)
       root.add(pin)
       cornerPins.push(pin)
     }
 
-    // ─── TRAY 1: INGRESS (Thin pale-edged plate + branching route) ───
+    // ─── TRAY 1: INGRESS ───
     const ingressTray = createFramedTray(
       3.16,
       0.095,
       2.24,
-      graphiteMat,
-      plateMat1,
-      edgeMats.ingress,
-      underRibMat,
+      ingressMats.frameMat,
+      ingressMats.plateMat,
+      ingressMats.edgeMat,
+      ingressMats.ribMat,
+      geometriesToDispose,
     )
     ingressTray.group.userData.layer = 'ingress'
 
     const gwGeo = new THREE.BoxGeometry(0.62, 0.14, 0.48)
-    const gwMesh = new THREE.Mesh(gwGeo, darkModuleMat)
+    const gwEdgesGeo = new THREE.EdgesGeometry(gwGeo)
+    const gwMesh = new THREE.Mesh(gwGeo, ingressMats.moduleMat)
     gwMesh.position.set(0.42, 0.1, -0.08)
-    gwMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(gwGeo), edgeMats.ingress))
+    gwMesh.add(new THREE.LineSegments(gwEdgesGeo, ingressMats.edgeMat))
     ingressTray.group.add(gwMesh)
-    geometriesToDispose.push(gwGeo)
+    geometriesToDispose.push(gwGeo, gwEdgesGeo)
 
-    const branchMat = new THREE.MeshStandardMaterial({
-      color: 0x7ea0c0,
-      roughness: 0.36,
-      metalness: 0.35,
-    })
-    materialsToDispose.push(branchMat)
     const branchCurve1 = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.42, 0.06, -0.08),
       new THREE.Vector3(-0.2, 0.06, -0.42),
@@ -562,7 +636,7 @@ export default function CloudModelScene({
       new THREE.Vector3(0.18, 0.0, -0.08),
     ])
     const ingressTubeGeo = new THREE.TubeGeometry(ingressSignalCurve, 34, 0.028, 10, false)
-    ingressTray.group.add(new THREE.Mesh(ingressTubeGeo, signalMatIngress))
+    ingressTray.group.add(new THREE.Mesh(ingressTubeGeo, ingressMats.signalMat))
     geometriesToDispose.push(ingressTubeGeo)
 
     const ingressAnchor = new THREE.Object3D()
@@ -570,15 +644,16 @@ export default function CloudModelScene({
     ingressTray.group.add(ingressAnchor)
     root.add(ingressTray.group)
 
-    // ─── TRAY 2: COMPUTE (Closely spaced graphite modules + bevel highlights + illuminated connector) ───
+    // ─── TRAY 2: COMPUTE ───
     const computeTray = createFramedTray(
       3.16,
       0.115,
       2.24,
-      graphiteMat,
-      plateMat2,
-      edgeMats.compute,
-      underRibMat,
+      computeMats.frameMat,
+      computeMats.plateMat,
+      computeMats.edgeMat,
+      computeMats.ribMat,
+      geometriesToDispose,
     )
     computeTray.group.userData.layer = 'compute'
 
@@ -593,21 +668,21 @@ export default function CloudModelScene({
     const computeModules: THREE.Mesh[] = []
     for (const spec of computeSpecs) {
       const boxGeo = new THREE.BoxGeometry(...spec.size)
-      const modMesh = new THREE.Mesh(boxGeo, darkModuleMat)
+      const boxEdgesGeo = new THREE.EdgesGeometry(boxGeo)
+      const modMesh = new THREE.Mesh(boxGeo, computeMats.moduleMat)
       modMesh.position.set(...spec.pos)
       modMesh.userData.baseY = spec.pos[1]
-      modMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), edgeMats.compute))
+      modMesh.add(new THREE.LineSegments(boxEdgesGeo, computeMats.edgeMat))
       for (const ox of [-0.14, 0, 0.14]) {
-        const cap = new THREE.Mesh(pinCapGeo, steelMat)
+        const cap = new THREE.Mesh(pinCapGeo, computeMats.metalMat)
         cap.position.set(ox, spec.size[1] / 2 + 0.02, 0)
         modMesh.add(cap)
       }
       computeTray.group.add(modMesh)
       computeModules.push(modMesh)
-      geometriesToDispose.push(boxGeo)
+      geometriesToDispose.push(boxGeo, boxEdgesGeo)
     }
 
-    // Illuminated vermilion connector spanning across the compute cluster
     const computeSignalCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.18, 0.16, -0.08),
       new THREE.Vector3(-0.04, 0.13, 0.2),
@@ -616,7 +691,7 @@ export default function CloudModelScene({
       new THREE.Vector3(0.18, -0.08, -0.08),
     ])
     const computeTubeGeo = new THREE.TubeGeometry(computeSignalCurve, 30, 0.028, 10, false)
-    computeTray.group.add(new THREE.Mesh(computeTubeGeo, signalMatCompute))
+    computeTray.group.add(new THREE.Mesh(computeTubeGeo, computeMats.signalMat))
     geometriesToDispose.push(computeTubeGeo)
 
     const computeAnchor = new THREE.Object3D()
@@ -624,30 +699,32 @@ export default function CloudModelScene({
     computeTray.group.add(computeAnchor)
     root.add(computeTray.group)
 
-    // ─── TRAY 3: STORAGE (Heavier lower tray + cylindrical volume) ───
+    // ─── TRAY 3: STORAGE ───
     const storageTray = createFramedTray(
       3.28,
       0.22,
       2.36,
-      heavyPlinthMat,
-      plateMat3,
-      edgeMats.storage,
-      underRibMat,
+      storageMats.frameMat,
+      storageMats.plateMat,
+      storageMats.edgeMat,
+      storageMats.ribMat,
+      geometriesToDispose,
     )
     storageTray.group.userData.layer = 'storage'
 
     const diskGroup = new THREE.Group()
     diskGroup.position.set(-0.22, 0.3, 0.08)
     const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.46, 32)
-    const diskBody = new THREE.Mesh(cylGeo, darkModuleMat)
-    const diskEdges = new THREE.LineSegments(new THREE.EdgesGeometry(cylGeo, 24), edgeMats.storage)
+    const cylEdgesGeo = new THREE.EdgesGeometry(cylGeo, 24)
+    const diskBody = new THREE.Mesh(cylGeo, storageMats.moduleMat)
+    const diskEdges = new THREE.LineSegments(cylEdgesGeo, storageMats.edgeMat)
     diskGroup.add(diskBody, diskEdges)
-    geometriesToDispose.push(cylGeo)
+    geometriesToDispose.push(cylGeo, cylEdgesGeo)
 
     const ringGeo = new THREE.TorusGeometry(0.51, 0.013, 8, 36)
     geometriesToDispose.push(ringGeo)
     for (const ry of [-0.12, 0, 0.12]) {
-      const ring = new THREE.Mesh(ringGeo, steelMat)
+      const ring = new THREE.Mesh(ringGeo, storageMats.metalMat)
       ring.rotation.x = Math.PI / 2
       ring.position.y = ry
       diskGroup.add(ring)
@@ -655,11 +732,12 @@ export default function CloudModelScene({
     storageTray.group.add(diskGroup)
 
     const stateGeo = new THREE.BoxGeometry(0.42, 0.34, 0.42)
-    const stateBox = new THREE.Mesh(stateGeo, darkModuleMat)
+    const stateEdgesGeo = new THREE.EdgesGeometry(stateGeo)
+    const stateBox = new THREE.Mesh(stateGeo, storageMats.moduleMat)
     stateBox.position.set(0.68, 0.24, 0.26)
-    stateBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(stateGeo), edgeMats.storage))
+    stateBox.add(new THREE.LineSegments(stateEdgesGeo, storageMats.edgeMat))
     storageTray.group.add(stateBox)
-    geometriesToDispose.push(stateGeo)
+    geometriesToDispose.push(stateGeo, stateEdgesGeo)
 
     const storageSignalCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.18, 0.34, -0.08),
@@ -667,11 +745,11 @@ export default function CloudModelScene({
       new THREE.Vector3(-0.18, 0.27, 0.08),
     ])
     const storageTubeGeo = new THREE.TubeGeometry(storageSignalCurve, 18, 0.028, 10, false)
-    storageTray.group.add(new THREE.Mesh(storageTubeGeo, signalMatStorage))
+    storageTray.group.add(new THREE.Mesh(storageTubeGeo, storageMats.signalMat))
     geometriesToDispose.push(storageTubeGeo)
 
     const termPadGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.04, 20)
-    const termPad = new THREE.Mesh(termPadGeo, signalMatStorage)
+    const termPad = new THREE.Mesh(termPadGeo, storageMats.signalMat)
     termPad.position.set(-0.22, 0.54, 0.08)
     storageTray.group.add(termPad)
     geometriesToDispose.push(termPadGeo)
@@ -696,7 +774,7 @@ export default function CloudModelScene({
     const beadMesh = new THREE.Mesh(beadGeo, beadMat)
     const glowSpriteMat = new THREE.SpriteMaterial({
       map: texGlow,
-      color: 0xff6747,
+      color: 0xff6542,
       transparent: true,
       opacity: 0.94,
       blending: THREE.AdditiveBlending,
@@ -724,17 +802,18 @@ export default function CloudModelScene({
 
     let stageW = 640
     let stageH = 520
+    let baseCameraDist = 12.1
+
     function updateCameraFraming() {
       const rect = stage!.getBoundingClientRect()
       stageW = Math.max(200, Math.round(rect.width))
       stageH = Math.max(180, Math.round(rect.height))
       renderer.setSize(stageW, stageH, false)
       camera.aspect = stageW / stageH
-      // Increase sculpture scale inside stage while keeping exploded clearance
       const isNarrowOrWide = compactRef.current || stageW / stageH > 1.4 || stageH < 380
       camera.fov = isNarrowOrWide ? 24 : 20.5
-      const dist = isNarrowOrWide ? 13.0 : 12.1
-      camera.position.set(0, 0.12, dist)
+      baseCameraDist = isNarrowOrWide ? 13.0 : 12.1
+      camera.position.set(0, 0.12, baseCameraDist / poseRef.current.zoom)
       camera.lookAt(0, -0.02, 0)
       camera.updateProjectionMatrix()
       poseRef.current.needsRender = true
@@ -761,6 +840,8 @@ export default function CloudModelScene({
 
     function updateProjectedAnnotations() {
       const showCompactOnly = compactRef.current
+      const isolatedActive = isolatedRef.current && selectedRef.current !== null
+
       for (const def of anchorDefs) {
         const btn = calloutRefs.current[def.id]
         const line = lineRefs.current[def.id]
@@ -771,6 +852,8 @@ export default function CloudModelScene({
         if (showCompactOnly && !isSel) {
           btn.style.opacity = '0'
           btn.style.pointerEvents = 'none'
+          btn.tabIndex = -1
+          btn.setAttribute('aria-hidden', 'true')
           line.style.opacity = '0'
           dot.style.opacity = '0'
           continue
@@ -783,7 +866,7 @@ export default function CloudModelScene({
         const ay = (-tmpVec.y * 0.5 + 0.5) * stageH
 
         const padX = showCompactOnly ? 12 : 16
-        const labelW = 148
+        const labelW = 152
         const rawEndX =
           def.side === 'right'
             ? Math.min(stageW - labelW - padX, Math.max(ax + 44, stageW * 0.72))
@@ -791,23 +874,27 @@ export default function CloudModelScene({
         const endY = Math.max(36, Math.min(stageH - 36, ay + def.yBias))
         const elbowX = def.side === 'right' ? rawEndX - 16 : rawEndX + 16
 
+        const dimFactor = isolatedActive && !isSel ? '0.28' : '1'
+
         dot.setAttribute('cx', ax.toFixed(1))
         dot.setAttribute('cy', ay.toFixed(1))
-        dot.style.opacity = '1'
+        dot.style.opacity = dimFactor
 
         line.setAttribute(
           'points',
           `${ax.toFixed(1)},${ay.toFixed(1)} ${elbowX.toFixed(1)},${endY.toFixed(1)} ${rawEndX.toFixed(1)},${endY.toFixed(1)}`,
         )
-        line.style.opacity = '1'
+        line.style.opacity = dimFactor
 
-        btn.style.opacity = '1'
+        btn.style.opacity = dimFactor
         btn.style.pointerEvents = 'auto'
+        btn.removeAttribute('tabindex')
+        btn.removeAttribute('aria-hidden')
         const tx = def.side === 'right' ? rawEndX + 8 : rawEndX - 8
         btn.style.transform =
           def.side === 'right'
-            ? `translate3d(${tx.toFixed(1)}px, ${(endY - 14).toFixed(1)}px, 0)`
-            : `translate3d(${tx.toFixed(1)}px, ${(endY - 14).toFixed(1)}px, 0) translateX(-100%)`
+            ? `translate3d(${tx.toFixed(1)}px, ${(endY - 22).toFixed(1)}px, 0)`
+            : `translate3d(${tx.toFixed(1)}px, ${(endY - 22).toFixed(1)}px, 0) translateX(-100%)`
       }
     }
 
@@ -829,9 +916,62 @@ export default function CloudModelScene({
       return storageSignalCurve.getPointAt((t - 0.86) / 0.14).add(new THREE.Vector3(0, botY, 0))
     }
 
+    function applyLayerVisualState(
+      layer: CloudLayerId,
+      trayGroup: THREE.Group,
+      mats: ReturnType<typeof makeLayerMaterialBundle>,
+      baseEdgeHex: number,
+      basePlateOpacity: number,
+      opacityVal: number,
+      sel: CloudLayerId | null,
+      isolated: boolean,
+    ) {
+      const isSelected = sel === layer
+      const isDimmed = isolated && sel !== null && !isSelected
+      const needsTransparency = opacityVal < 0.99
+
+      for (const m of [mats.frameMat, mats.moduleMat, mats.metalMat, mats.ribMat]) {
+        m.transparent = needsTransparency
+        m.opacity = opacityVal
+        m.depthWrite = !needsTransparency
+      }
+
+      if (layer === 'ingress') {
+        branchMat.transparent = needsTransparency
+        branchMat.opacity = isDimmed ? opacityVal : 1
+      }
+
+      mats.edgeMat.color.setHex(isSelected ? 0xff6542 : sel ? 0x52585e : baseEdgeHex)
+      mats.edgeMat.opacity = isDimmed ? 0.18 : isSelected ? 1 : 0.88
+
+      mats.signalMat.emissiveIntensity = isSelected ? 1.75 : isDimmed ? 0.14 : sel ? 0.48 : 0.95
+      mats.signalMat.opacity = isDimmed ? 0.24 : 1
+
+      mats.plateMat.opacity = isSelected ? 0.98 : isDimmed ? 0.15 : sel ? 0.5 : basePlateOpacity
+
+      const targetScale = isSelected && isolated ? 1.025 : isDimmed ? 0.94 : 1
+      trayGroup.scale.setScalar(targetScale)
+      trayGroup.position.z = isDimmed ? -0.18 : isSelected && isolated ? 0.08 : 0
+    }
+
     let rafId = 0
     let isVisible = true
     let lastTime = 0
+
+    const dragState = {
+      active: false,
+      pointerId: -1,
+      pointerType: 'mouse',
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      moved: false,
+      touchDecided: false,
+      inspecting: false,
+      pinchDist: 0,
+    }
+    const activeTouches = new Map<number, { x: number; y: number }>()
 
     function paint(now: number) {
       rafId = 0
@@ -843,6 +983,8 @@ export default function CloudModelScene({
       const p = poseRef.current
       const reduced = reducedRef.current
       const sel = selectedRef.current
+      const isolated = isolatedRef.current
+      const presetSpec = CAMERA_PRESETS[presetRef.current]
 
       if (p.introProgress < 1) {
         if (reduced) {
@@ -857,11 +999,10 @@ export default function CloudModelScene({
         onIntroDoneRef.current?.()
       }
 
+      const presetSep = presetSpec?.separation ?? 0
       const targetExplode = explodedRef.current
         ? 1
-        : sel
-          ? INSPECTION_POSES[sel].separation
-          : 0
+        : Math.max(sel ? INSPECTION_POSES[sel].separation : 0, presetSep)
 
       if (reduced) {
         p.explode = targetExplode
@@ -885,14 +1026,21 @@ export default function CloudModelScene({
         ROTATION_BOUNDS.minPitch,
         ROTATION_BOUNDS.maxPitch,
       )
+      p.targetZoom = clampZoom(p.targetZoom)
 
       if (reduced) {
         p.yaw = p.targetYaw
         p.pitch = p.targetPitch
+        p.zoom = p.targetZoom
       } else {
         p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 10.5)
         p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 10.5)
+        p.zoom += (p.targetZoom - p.zoom) * Math.min(1, dt * 11)
+        if (Math.abs(p.targetZoom - p.zoom) < 0.001) p.zoom = p.targetZoom
       }
+
+      camera.position.set(0, 0.12, baseCameraDist / p.zoom)
+      camera.lookAt(0, -0.02, 0)
 
       let pulseActive = false
       if (!reduced) {
@@ -911,7 +1059,6 @@ export default function CloudModelScene({
         }
       }
 
-      // Choreographed 3-stage opening: upper plate lifts first, compute modules separate next, heavier storage settles last
       const phaseProgress = (start: number, end: number) => {
         const t = THREE.MathUtils.clamp((p.introProgress - start) / (end - start), 0, 1)
         return 1 - Math.pow(1 - t, 3)
@@ -921,7 +1068,7 @@ export default function CloudModelScene({
       const computePulse = Math.sin(computeSep * Math.PI) * 0.1
       const storageSettle = phaseProgress(0.46, 1.0) * 0.22
 
-      const baseSep = 0.98 + p.explode * 0.44
+      const baseSep = 0.98 + p.explode * 0.48
       const topY = baseSep + upperLift
       const botY = -(baseSep + storageSettle)
 
@@ -959,18 +1106,55 @@ export default function CloudModelScene({
       root.rotation.y = p.yaw
       root.position.y = 0
 
-      edgeMats.ingress.color.setHex(sel === 'ingress' ? 0xff6747 : sel ? 0x4b5049 : 0xb9b7af)
-      edgeMats.compute.color.setHex(sel === 'compute' ? 0xff6747 : sel ? 0x4b5049 : 0x7b8278)
-      edgeMats.storage.color.setHex(sel === 'storage' ? 0xff6747 : sel ? 0x4b5049 : 0x70776d)
+      // Smooth isolation fade per layer
+      let isoMoving = false
+      for (const layerId of ['ingress', 'compute', 'storage'] as CloudLayerId[]) {
+        const targetOp = isolated && sel !== null && sel !== layerId ? 0.2 : 1
+        if (reduced) {
+          p.isoOpacity[layerId] = targetOp
+        } else {
+          p.isoOpacity[layerId] += (targetOp - p.isoOpacity[layerId]) * Math.min(1, dt * 10)
+          if (Math.abs(targetOp - p.isoOpacity[layerId]) < 0.005) {
+            p.isoOpacity[layerId] = targetOp
+          } else {
+            isoMoving = true
+          }
+        }
+      }
 
-      signalMatIngress.emissiveIntensity = sel === 'ingress' ? 1.65 : sel ? 0.45 : 0.9
-      signalMatCompute.emissiveIntensity = sel === 'compute' ? 1.65 : sel ? 0.45 : 0.9
-      signalMatStorage.emissiveIntensity = sel === 'storage' ? 1.65 : sel ? 0.45 : 0.9
-      signalMatSpine.emissiveIntensity = sel ? 1.2 : 0.9
+      applyLayerVisualState(
+        'ingress',
+        ingressTray.group,
+        ingressMats,
+        0xc2c0b8,
+        0.92,
+        p.isoOpacity.ingress,
+        sel,
+        isolated,
+      )
+      applyLayerVisualState(
+        'compute',
+        computeTray.group,
+        computeMats,
+        0x7e8791,
+        0.9,
+        p.isoOpacity.compute,
+        sel,
+        isolated,
+      )
+      applyLayerVisualState(
+        'storage',
+        storageTray.group,
+        storageMats,
+        0x717982,
+        0.9,
+        p.isoOpacity.storage,
+        sel,
+        isolated,
+      )
 
-      plateMat1.opacity = sel === 'ingress' ? 0.98 : sel ? 0.46 : 0.9
-      plateMat2.opacity = sel === 'compute' ? 0.98 : sel ? 0.46 : 0.88
-      plateMat3.opacity = sel === 'storage' ? 0.98 : sel ? 0.46 : 0.88
+      signalMatSpine.emissiveIntensity = isolated && sel ? 0.55 : sel ? 1.2 : 0.95
+      signalMatSpine.opacity = isolated && sel ? 0.65 : 1
 
       const beadPos = sampleCombinedSignal(p.signalT, topY, botY)
       beadMesh.position.copy(beadPos)
@@ -981,13 +1165,16 @@ export default function CloudModelScene({
       updateProjectedAnnotations()
 
       const stillMoving =
-        p.introProgress < 1 ||
-        Math.abs(targetExplode - p.explode) > 0.001 ||
-        Math.abs(p.targetYaw - p.yaw) > 0.0006 ||
-        Math.abs(p.targetPitch - p.pitch) > 0.0006 ||
-        Math.abs(p.velYaw) > 0.0002 ||
-        Math.abs(p.velPitch) > 0.0002 ||
-        pulseActive
+        !reduced &&
+        (p.introProgress < 1 ||
+          isoMoving ||
+          Math.abs(targetExplode - p.explode) > 0.001 ||
+          Math.abs(p.targetYaw - p.yaw) > 0.0006 ||
+          Math.abs(p.targetPitch - p.pitch) > 0.0006 ||
+          Math.abs(p.targetZoom - p.zoom) > 0.001 ||
+          Math.abs(p.velYaw) > 0.0002 ||
+          Math.abs(p.velPitch) > 0.0002 ||
+          pulseActive)
 
       if (stillMoving) {
         schedule()
@@ -1030,21 +1217,28 @@ export default function CloudModelScene({
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
 
-    const dragState = {
-      active: false,
-      pointerId: -1,
-      pointerType: 'mouse',
-      startX: 0,
-      startY: 0,
-      lastX: 0,
-      lastY: 0,
-      moved: false,
-      touchDecided: false,
-      inspecting: false,
+    const getTwoTouchDistance = () => {
+      const pts = Array.from(activeTouches.values())
+      if (pts.length < 2) return 0
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
     }
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return
+
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (activeTouches.size === 2) {
+          dragState.active = false
+          dragState.pointerId = -1
+          dragState.pinchDist = getTwoTouchDistance()
+          setIsInspecting(true)
+          dragState.inspecting = true
+          schedule()
+          return
+        }
+      }
+
       dragState.pointerId = e.pointerId
       dragState.pointerType = e.pointerType
       dragState.startX = e.clientX
@@ -1067,6 +1261,23 @@ export default function CloudModelScene({
     }
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (activeTouches.size === 2) {
+          const newDist = getTwoTouchDistance()
+          if (dragState.pinchDist > 8 && newDist > 8) {
+            const scale = newDist / dragState.pinchDist
+            const nextZoom = clampZoom(poseRef.current.targetZoom * scale)
+            poseRef.current.targetZoom = nextZoom
+            if (reducedRef.current) poseRef.current.zoom = nextZoom
+            onZoomChangeRef.current?.(Number(nextZoom.toFixed(2)))
+          }
+          dragState.pinchDist = newDist
+          schedule()
+          return
+        }
+      }
+
       if (dragState.pointerId !== e.pointerId) {
         if (e.pointerType === 'mouse') {
           const rect = canvas.getBoundingClientRect()
@@ -1122,6 +1333,13 @@ export default function CloudModelScene({
     }
 
     const endPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        activeTouches.delete(e.pointerId)
+        if (activeTouches.size < 2) {
+          dragState.pinchDist = 0
+        }
+      }
+
       if (dragState.pointerId === e.pointerId) {
         if (!dragState.moved && e.type === 'pointerup') {
           const rect = canvas.getBoundingClientRect()
@@ -1147,6 +1365,25 @@ export default function CloudModelScene({
       }
     }
 
+    // Prevent browser native page pinch during two-finger pinch on the 3D canvas
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault()
+      }
+    }
+
+    // Trackpad pinch-to-zoom (ctrlKey wheel) without hijacking normal scroll
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const delta = -e.deltaY * 0.0045
+      const nextZoom = clampZoom(poseRef.current.targetZoom + delta)
+      poseRef.current.targetZoom = nextZoom
+      if (reducedRef.current) poseRef.current.zoom = nextZoom
+      onZoomChangeRef.current?.(Number(nextZoom.toFixed(2)))
+      schedule()
+    }
+
     const onPointerEnter = () => {
       dragState.inspecting = true
       setIsInspecting(true)
@@ -1165,11 +1402,14 @@ export default function CloudModelScene({
     canvas.addEventListener('lostpointercapture', endPointer)
     canvas.addEventListener('pointerenter', onPointerEnter)
     canvas.addEventListener('pointerleave', onPointerLeave)
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false })
+    canvas.addEventListener('wheel', onWheel, { passive: false })
 
     schedule()
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId)
+      themeObserver.disconnect()
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -1180,6 +1420,8 @@ export default function CloudModelScene({
       canvas.removeEventListener('lostpointercapture', endPointer)
       canvas.removeEventListener('pointerenter', onPointerEnter)
       canvas.removeEventListener('pointerleave', onPointerLeave)
+      canvas.removeEventListener('touchmove', onTouchMove)
+      canvas.removeEventListener('wheel', onWheel)
 
       scene.traverse((obj) => {
         if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) {
@@ -1197,27 +1439,47 @@ export default function CloudModelScene({
     const step = 0.14
     if (e.key === 'ArrowLeft') {
       e.preventDefault()
+      e.stopPropagation()
       poseRef.current.userRotated = true
       poseRef.current.targetYaw -= step
     } else if (e.key === 'ArrowRight') {
       e.preventDefault()
+      e.stopPropagation()
       poseRef.current.userRotated = true
       poseRef.current.targetYaw += step
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
+      e.stopPropagation()
       poseRef.current.userRotated = true
       poseRef.current.targetPitch -= step
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
+      e.stopPropagation()
       poseRef.current.userRotated = true
       poseRef.current.targetPitch += step
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault()
+      const next = clampZoom(poseRef.current.targetZoom + 0.15)
+      poseRef.current.targetZoom = next
+      if (reducedRef.current) poseRef.current.zoom = next
+      onZoomChange?.(Number(next.toFixed(2)))
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault()
+      const next = clampZoom(poseRef.current.targetZoom - 0.15)
+      poseRef.current.targetZoom = next
+      if (reducedRef.current) poseRef.current.zoom = next
+      onZoomChange?.(Number(next.toFixed(2)))
     } else if (e.key === 'Home') {
       e.preventDefault()
+      const preset = CAMERA_PRESETS[cameraPreset] ?? RESTING_ROTATION
       poseRef.current.userRotated = false
-      poseRef.current.targetYaw = RESTING_ROTATION.yaw
-      poseRef.current.targetPitch = RESTING_ROTATION.pitch
+      poseRef.current.targetYaw = preset.yaw
+      poseRef.current.targetPitch = preset.pitch
       poseRef.current.velYaw = 0
       poseRef.current.velPitch = 0
+      poseRef.current.targetZoom = 1
+      if (reducedRef.current) poseRef.current.zoom = 1
+      onZoomChange?.(1)
     } else if (e.key === '1') {
       e.preventDefault()
       onSelectLayer('ingress')
@@ -1237,6 +1499,9 @@ export default function CloudModelScene({
     return (
       <CloudModelPoster
         isExploded={isExploded}
+        isIsolated={isIsolated}
+        cameraPreset={cameraPreset}
+        zoomFactor={zoomFactor}
         selectedLayer={selectedLayer}
         onSelectLayer={onSelectLayer}
         compact={compact}
@@ -1250,7 +1515,7 @@ export default function CloudModelScene({
         ref={canvasRef}
         tabIndex={0}
         role="img"
-        aria-label="Conceptual cloud model with three interactive layers: Ingress, Compute, and Storage. Drag horizontally or use arrow keys to rotate; press Home to reset pose; press 1, 2, or 3 to inspect a layer."
+        aria-label="Conceptual cloud model with three interactive layers: Ingress, Compute, and Storage. Drag or use arrow keys to rotate, pinch or press +/- to zoom, press Home to reset pose, and press 1, 2, or 3 to inspect a layer."
         onKeyDown={handleCanvasKeyDown}
         onFocus={() => setIsInspecting(true)}
         onBlur={() => setIsInspecting(false)}
@@ -1271,16 +1536,17 @@ export default function CloudModelScene({
                   lineRefs.current[layer.id] = el
                 }}
                 fill="none"
-                stroke={active ? '#FF6747' : 'rgba(242, 240, 233, 0.45)'}
-                strokeWidth={active ? '1.5' : '1'}
+                stroke={active ? 'var(--accent-signal)' : 'var(--text-secondary)'}
+                strokeOpacity={active ? '1' : '0.55'}
+                strokeWidth={active ? '1.6' : '1.1'}
               />
               <circle
                 ref={(el) => {
                   dotRefs.current[layer.id] = el
                 }}
                 r={active ? '4' : '3'}
-                fill={active ? '#FF6747' : '#F2F0E9'}
-                stroke="#101110"
+                fill={active ? 'var(--accent-signal)' : 'var(--text-primary)'}
+                stroke="var(--bg-primary)"
                 strokeWidth="1.2"
               />
             </g>
@@ -1290,6 +1556,7 @@ export default function CloudModelScene({
 
       {CLOUD_LAYERS.map((layer) => {
         const isActive = selectedLayer === layer.id
+        const isCompactHidden = compact && !isActive
         const showDetail = isInspecting || isActive || hoveredLayer === layer.id
         return (
           <button
@@ -1298,20 +1565,24 @@ export default function CloudModelScene({
               calloutRefs.current[layer.id] = el
             }}
             type="button"
+            tabIndex={isCompactHidden ? -1 : undefined}
+            aria-hidden={isCompactHidden ? 'true' : undefined}
             onClick={() => onSelectLayer(layer.id)}
-            className={`absolute left-0 top-0 z-10 border px-2 py-1 text-left font-mono text-[10px] uppercase tracking-[0.09em] transition-colors duration-150 ${
+            className={`absolute left-0 top-0 z-10 inline-flex min-h-[44px] flex-col justify-center border px-2.5 py-1.5 text-left font-mono text-[10px] uppercase tracking-[0.09em] backdrop-blur-sm transition-colors duration-150 ${
+              isCompactHidden ? 'pointer-events-none opacity-0 ' : ''
+            }${
               isActive
-                ? 'border-[var(--vermilion)] bg-[var(--ink-black)] text-[var(--vermilion)]'
-                : 'border-[var(--graphite-edge)] bg-[rgba(16,17,16,0.9)] text-[var(--warm-white)] hover:border-[var(--vermilion)]'
+                ? 'border-[var(--accent-signal)] bg-[var(--bg-surface)] text-[var(--accent-signal-ink,var(--accent-signal))]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 text-[var(--text-primary)] hover:border-[var(--accent-signal)]'
             }`}
             aria-pressed={isActive}
           >
             <span className="block leading-tight">
-              <span className="mr-1.5 text-[var(--ash-muted)]">{layer.indexLabel}</span>
+              <span className="mr-1.5 text-[var(--text-secondary)]">{layer.indexLabel}</span>
               {layer.label}
             </span>
             {showDetail && !compact && (
-              <span className="mt-0.5 block max-w-[144px] text-[9px] normal-case tracking-normal text-[var(--ash-muted)]">
+              <span className="mt-0.5 block max-w-[144px] text-[9px] normal-case tracking-normal text-[var(--text-secondary)]">
                 {layer.shortRole}
               </span>
             )}
@@ -1321,3 +1592,5 @@ export default function CloudModelScene({
     </div>
   )
 }
+
+export default CloudModelScene

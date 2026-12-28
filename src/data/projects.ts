@@ -1,3 +1,5 @@
+import type { GuidedTourStep } from '../types/portfolio'
+
 export type DiagramType = 'pipeline' | 'vpc-section'
 
 export interface HighlightedDecision {
@@ -51,6 +53,7 @@ export interface ProjectRecord {
   repoUrl: string
   brief: ProjectBrief
   engineeringNote: EngineeringNote
+  guidedTour: GuidedTourStep[]
   caseStudy: {
     summary: string
     problem: string
@@ -85,6 +88,71 @@ export const PROJECTS: ProjectRecord[] = [
       proofNode: 'eks',
       proofHref: '/work/devsecops-on-eks?node=eks',
     },
+    guidedTour: [
+      {
+        stepNumber: 1,
+        title: 'Commit trigger & source revision',
+        summary:
+          'Pushing to the main branch in devsecops-netflix initiates workspace checkout so every downstream build and scan derives from a single Git revision.',
+        targetNode: 'source',
+        openEvidence: false,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 2,
+        title: 'Jenkins CI orchestration',
+        summary:
+          'Jenkins (:8080) coordinates JDK 17, NodeJS tooling, and scoped credentials (sonar-token, docker, k8s, mail) stored outside Git.',
+        targetNode: 'jenkins',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 3,
+        title: 'Enforcing SonarQube Quality Gate',
+        summary:
+          'SonarQube static analysis blocks on /sonarqube-webhook/—the single hard gate configured to halt a failing release before container packaging.',
+        targetNode: 'sonarqube',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 4,
+        title: 'Two-stage Alpine container packaging',
+        summary:
+          'Dockerfile compiles the Vite React bundle in node:20-alpine and copies only dist/ into nginx:stable-alpine before pushing to Docker Hub.',
+        targetNode: 'docker',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 5,
+        title: 'Container image inspection (Trivy)',
+        summary:
+          'Trivy scans the built runtime image (trivy image) and emits trivyimage.txt alongside OWASP/Trivy FS reports for audit visibility.',
+        targetNode: 'image-scan',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 6,
+        title: 'Decoupled Terraform cluster provisioning',
+        summary:
+          'EKS_TERRAFORM/ runs in its own parameterized pipeline with S3 remote state, keeping ordinary app commits away from cluster IAM and node-group mutations.',
+        targetNode: 'terraform',
+        openEvidence: true,
+        scrollTarget: 'note',
+      },
+      {
+        stepNumber: 7,
+        title: 'EKS rollout & out-of-band telemetry',
+        summary:
+          'kubectl apply rolls out 2 netflix-app replicas onto EKS_CLUSTER while an independent t2.medium EC2 host tracks Prometheus (:9090) and Grafana (:3000) metrics.',
+        targetNode: 'eks',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+    ],
     engineeringNote: {
       anchorId: 'engineering-note',
       title: 'Why I separated cluster provisioning from application releases',
@@ -211,6 +279,78 @@ export const PROJECTS: ProjectRecord[] = [
       proofNode: 'rds',
       proofHref: '/work/three-tier-aws?node=rds',
     },
+    guidedTour: [
+      {
+        stepNumber: 1,
+        title: 'Custom VPC & multi-AZ segmentation',
+        summary:
+          'VPC 192.168.0.0/16 is divided into 8 /24 subnets across AZ-A and AZ-B, attaching the Internet Gateway strictly to public edge subnets.',
+        targetNode: 'ingress',
+        awsMode: 'infra',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 2,
+        title: 'Public edge: External Application Load Balancer',
+        summary:
+          'Only the External ALB sits in internet-routed public subnets (192.168.1.0/24, 192.168.2.0/24), forwarding browser requests into private compute tiers.',
+        targetNode: 'external-alb',
+        awsMode: 'request',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 3,
+        title: 'Private NGINX Web Tier',
+        summary:
+          'Auto-scaled NGINX instances in private subnets (192.168.3.0/24, 192.168.4.0/24) serve the React bundle, /health, and proxy /api/ calls inward.',
+        targetNode: 'web',
+        awsMode: 'request',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 4,
+        title: 'Internal ALB chained Security Group',
+        summary:
+          'The private Internal ALB accepts inbound API traffic exclusively from the Web Tier Security Group so Node.js instances stay unreachable from the internet.',
+        targetNode: 'internal-alb',
+        awsMode: 'request',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 5,
+        title: 'Node.js App Tier & SSM Parameter Store',
+        summary:
+          'Private Express workers (:3200) run inside 192.168.5.0/24 and 192.168.6.0/24, packaged via CodeBuild resolving /nodeapp/db/* from SSM Parameter Store.',
+        targetNode: 'app',
+        awsMode: 'infra',
+        openEvidence: true,
+        scrollTarget: 'diagram',
+      },
+      {
+        stepNumber: 6,
+        title: 'Isolated Amazon RDS MySQL boundary',
+        summary:
+          'RDS sits inside 192.168.7.0/24 and 192.168.8.0/24 with zero IGW or NAT Gateway route, allowing port 3306 strictly from the App Tier Security Group.',
+        targetNode: 'rds',
+        awsMode: 'infra',
+        openEvidence: true,
+        scrollTarget: 'note',
+      },
+      {
+        stepNumber: 7,
+        title: 'Interactive ALB failure simulation',
+        summary:
+          'Switch to Simulation mode to mark Target A or B unhealthy and observe deterministic browser-local routing exclusion and recovery.',
+        targetNode: 'external-alb',
+        awsMode: 'simulate',
+        openEvidence: false,
+        scrollTarget: 'diagram',
+      },
+    ],
     engineeringNote: {
       anchorId: 'engineering-note',
       title: 'Why I kept the database outside the public request path',

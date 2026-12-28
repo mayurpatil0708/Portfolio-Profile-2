@@ -3,7 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101110" />
+    <meta name="theme-color" content="#090A0B" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('portfolio-theme');
+          if (pref !== 'dark' && pref !== 'light' && pref !== 'system') pref = 'system';
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = pref === 'system' ? (sysDark ? 'dark' : 'light') : pref;
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.dataset.themePreference = pref;
+          document.documentElement.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'dark' ? '#090A0B' : '#F0EFEA');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.dataset.themePreference = 'system';
+          document.documentElement.style.colorScheme = 'dark';
+        }
+      })();
+    </script>
     <meta
       name="description"
       content="Mayur Patil — Cloud & DevOps engineer based in Pune, India. Currently pursuing PGCP-ITISS at Sunbeam Pune (C-DAC). Explore DevSecOps on EKS and three-tier AWS architecture case studies."

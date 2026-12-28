@@ -1,22 +1,7 @@
 import { Download, Printer } from 'lucide-react'
-import type { ProjectRecord } from '../../data/projects'
+import type { ProjectDiagramProps } from '../../types/portfolio'
 import { PipelineSchematic } from './PipelineSchematic'
-import { AwsVpcSection, type AwsSectionMode } from './AwsVpcSection'
-
-interface ProjectDiagramProps {
-  project: ProjectRecord
-  reducedMotion: boolean
-  selectedNode?: string
-  onSelectNode?: (nodeId: string) => void
-  showSpatialTrigger?: boolean
-  allowSimulation?: boolean
-  awsMode?: AwsSectionMode
-  onAwsModeChange?: (mode: AwsSectionMode) => void
-  showEvidenceInspector?: boolean
-  initialEvidenceOpen?: boolean
-  showSheetDownload?: boolean
-  onOpenSheetView?: () => void
-}
+import { AwsVpcSection } from './AwsVpcSection'
 
 export function ProjectDiagram({
   project,
@@ -62,8 +47,8 @@ export function ProjectDiagram({
         />
       )}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <figcaption className="max-w-[74ch] font-sans text-[14.5px] leading-[1.55] text-[var(--paper-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <figcaption className="max-w-[74ch] font-sans text-[14.5px] leading-[1.55] text-[var(--text-secondary)]">
           {project.architectureCaption}
         </figcaption>
 
@@ -72,9 +57,9 @@ export function ProjectDiagram({
             <a
               href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
               download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-[13.5px] font-medium text-[var(--paper-ink)] underline decoration-[var(--paper-rule)] underline-offset-4 transition-colors duration-150 hover:text-[var(--vermilion-dark)] hover:decoration-[var(--vermilion-dark)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[13.5px] font-medium text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-signal)] hover:decoration-[var(--accent-signal)]"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Download architecture sheet
             </a>
 
@@ -85,9 +70,9 @@ export function ProjectDiagram({
                 e.preventDefault()
                 onOpenSheetView()
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-[13.5px] text-[var(--paper-muted)] underline decoration-[var(--paper-rule)] underline-offset-4 transition-colors duration-150 hover:text-[var(--paper-ink)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[13.5px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--text-primary)]"
             >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <Printer className="h-4 w-4" aria-hidden="true" />
               Print-friendly view
             </a>
           </div>

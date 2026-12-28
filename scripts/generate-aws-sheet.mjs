@@ -11,7 +11,7 @@ const BASE_URL = `http://127.0.0.1:${PORT}/work/three-tier-aws/sheet`
 mkdirSync(resolve(ROOT, 'public'), { recursive: true })
 
 // Serve built dist/ on localhost
-const preview = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--host', '127.0.0.1', '--strictPort'], {
+const preview = spawn('node', ['./node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--host', '127.0.0.1', '--strictPort'], {
   cwd: ROOT,
   stdio: 'ignore',
 })

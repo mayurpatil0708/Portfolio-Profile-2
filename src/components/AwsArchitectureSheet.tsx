@@ -11,7 +11,10 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
     AWS_TOPOLOGY_SPEC.subnets.find((s) => s.az === az && s.tier === tier)!
 
   return (
-    <div className="sheet-root min-h-screen bg-[#E6E2D8] py-6 text-[#1A1B18] print:min-h-0 print:bg-white print:p-0">
+    <div
+      className="sheet-root min-h-screen bg-[#E6E2D8] py-6 text-[#1A1B18] print:min-h-0 print:bg-white print:p-0"
+      style={{ colorScheme: 'light' }}
+    >
       {/* Screen-only quiet navigation bar (hidden in print & generated PDF) */}
       <div className="atlas-container mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <a
@@ -21,7 +24,7 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
             e.preventDefault()
             onBackToCaseStudy()
           }}
-          className="inline-flex min-h-[42px] items-center gap-2 font-sans text-[14px] text-[#1A1B18] underline decoration-[#C8C4B8] underline-offset-4 hover:text-[#C43E22]"
+          className="inline-flex min-h-[44px] items-center gap-2 py-2 font-sans text-[14px] text-[#1A1B18] underline decoration-[#C8C4B8] underline-offset-4 hover:text-[#C43E22]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Three-tier AWS case study
@@ -31,7 +34,7 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
           <a
             href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
             download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-            className="inline-flex min-h-[42px] items-center gap-2 bg-[#1A1B18] px-4 font-sans text-[13.5px] font-medium text-white hover:bg-[#C43E22]"
+            className="inline-flex min-h-[44px] items-center gap-2 bg-[#1A1B18] px-4 py-2 font-sans text-[13.5px] font-medium text-white hover:bg-[#C43E22]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Download A4 PDF
@@ -40,7 +43,7 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-[42px] items-center gap-2 border border-[#1A1B18] bg-white px-4 font-sans text-[13.5px] font-medium text-[#1A1B18] hover:border-[#C43E22] hover:text-[#C43E22]"
+            className="inline-flex min-h-[44px] items-center gap-2 border border-[#1A1B18] bg-white px-4 py-2 font-sans text-[13.5px] font-medium text-[#1A1B18] hover:border-[#C43E22] hover:text-[#C43E22]"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print sheet
@@ -51,8 +54,8 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
       {/* Single-Page A4 Landscape Sheet (fits A4 & US Letter Landscape cleanly) */}
       <article className="sheet-page mx-auto flex w-full max-w-[1040px] flex-col justify-between border border-[#D0CCC0] bg-white px-7 py-5 shadow-sm print:h-auto print:max-w-none print:border-0 print:px-2 print:py-1 print:shadow-none">
         {/* Header Row */}
-        <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#1A1B18] pb-2.5">
-          <div>
+        <header className="flex flex-col gap-3 border-b border-[#1A1B18] pb-2.5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
             <p className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#C43E22]">
               Cloud Architecture Sheet · {AWS_TOPOLOGY_SPEC.vpcCidr}
             </p>
@@ -64,7 +67,7 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
             </p>
           </div>
 
-          <div className="text-right">
+          <div className="shrink-0 sm:max-w-[360px] sm:text-right">
             <div className="font-sans text-[13px] font-semibold text-[#1A1B18]">
               {PROFILE.name}
             </div>
@@ -75,7 +78,7 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
               href={AWS_TOPOLOGY_SPEC.repoUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[10px] text-[#33577A] underline"
+              className="inline-flex items-center gap-1 font-mono text-[9.5px] text-[#33577A] underline"
             >
               github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS
               <ArrowUpRight className="h-3 w-3 print:hidden" aria-hidden="true" />

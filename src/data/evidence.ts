@@ -43,7 +43,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     excerpt: {
       language: 'yaml',
       startLineNumber: 1,
-      highlightLines: [8, 17, 19, 20],
+      highlightLines: [4, 6, 14, 16],
       lines: [
         'apiVersion: apps/v1',
         'kind: Deployment',
@@ -104,6 +104,22 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/Dockerfile#L1-L16`,
   },
 
+  'devsecops-on-eks:image-scan': {
+    projectSlug: 'devsecops-on-eks',
+    nodeId: 'image-scan',
+    actionLabel: 'Inspect image scan proof',
+    artifactName: 'README.md (Trivy Image Inspection · trivyimage.txt)',
+    artifactType: 'proof-capture',
+    establishes:
+      'Runs `trivy image` against the built `nginx:stable-alpine` container image after Docker packaging, writing `trivyimage.txt` attached to Jenkins build notifications.',
+    scopeQualification:
+      'Configured as an audit report attached to Gmail SMTP build alerts rather than an `--exit-code 1` blocker in the documented pipeline.',
+    whyItMatters:
+      'Inspects the final runtime OS and layer packages—after Node build tools are stripped in the multi-stage Dockerfile—before `kubectl apply` rolls the image onto EKS.',
+    sourceRef: 'README.md (Steps 9–10 · Trivy Image Scan)',
+    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/README.md#step-9--security-scans`,
+  },
+
   'devsecops-on-eks:terraform': {
     projectSlug: 'devsecops-on-eks',
     nodeId: 'terraform',
@@ -117,7 +133,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     excerpt: {
       language: 'hcl',
       startLineNumber: 38,
-      highlightLines: [2, 9, 10, 12],
+      highlightLines: [2, 9, 10, 11],
       lines: [
         'resource "aws_eks_cluster" "example" {',
         '  name     = "EKS_CLUSTER"',
@@ -160,7 +176,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     artifactName: 'README.md (Security scans)',
     artifactType: 'proof-capture',
     establishes:
-      'Records OWASP Dependency-Check and Trivy (`trivy fs .` and `trivy image`) outputting `trivyfs.txt` and `trivyimage.txt` attached to Gmail SMTP alerts.',
+      'Records OWASP Dependency-Check and Trivy filesystem scan (`trivy fs .`) outputting `trivyfs.txt` attached to Gmail SMTP alerts.',
     scopeQualification:
       'Configured as audit reporting rather than `--exit-code 1` build blockers in the documented run.',
     whyItMatters:
@@ -226,7 +242,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     excerpt: {
       language: 'markdown',
       startLineNumber: 55,
-      highlightLines: [5, 8, 9, 10, 12],
+      highlightLines: [5, 8, 9, 10],
       lines: [
         '### Subnets (VPC 192.168.0.0/16)',
         '| Public      | 192.168.1.0/24, 192.168.2.0/24 |',
@@ -257,7 +273,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     excerpt: {
       language: 'nginx',
       startLineNumber: 53,
-      highlightLines: [6, 14, 15],
+      highlightLines: [6, 10, 12, 13],
       lines: [
         'server {',
         '    listen 80;',
@@ -297,7 +313,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     excerpt: {
       language: 'yaml',
       startLineNumber: 1,
-      highlightLines: [5, 6, 8, 9, 10, 12],
+      highlightLines: [5, 6, 7, 8, 9, 10, 11],
       lines: [
         'version: 0.2',
         'env:',
@@ -365,4 +381,31 @@ export function getNodeEvidence(
 ): NodeEvidenceRecord | undefined {
   if (!nodeId) return undefined
   return NODE_EVIDENCE[`${projectSlug}:${nodeId}`]
+}
+
+const ORDERED_NODE_IDS: Record<'devsecops-on-eks' | 'three-tier-aws', string[]> = {
+  'devsecops-on-eks': [
+    'source',
+    'jenkins',
+    'sonarqube',
+    'scans',
+    'docker',
+    'image-scan',
+    'eks',
+    'terraform',
+    'monitoring',
+  ],
+  'three-tier-aws': ['ingress', 'external-alb', 'web', 'internal-alb', 'app', 'rds'],
+}
+
+export function getProjectEvidenceList(
+  projectSlug: 'devsecops-on-eks' | 'three-tier-aws' | string,
+): NodeEvidenceRecord[] {
+  if (projectSlug !== 'devsecops-on-eks' && projectSlug !== 'three-tier-aws') {
+    return []
+  }
+  const orderedIds = ORDERED_NODE_IDS[projectSlug]
+  return orderedIds
+    .map((id) => NODE_EVIDENCE[`${projectSlug}:${id}`])
+    .filter((rec): rec is NodeEvidenceRecord => Boolean(rec))
 }

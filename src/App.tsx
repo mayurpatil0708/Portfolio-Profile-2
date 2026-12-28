@@ -1,28 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { PROJECTS, getProjectBySlug } from './data/projects'
+import { PROFILE } from './data/profile'
 import {
   hasPlayedHeroIntro,
   markHeroIntroPlayed,
   usePrefersReducedMotion,
 } from './hooks/useMotionPreferences'
+import { useTheme } from './hooks/useTheme'
+import type {
+  AwsSectionMode,
+  OpenCaseStudyFn,
+  OpenCaseStudyOptions,
+  RouteState,
+} from './types/portfolio'
 import { Navbar } from './components/Navbar'
+import { CommandPalette } from './components/CommandPalette'
+import { SignalSpine } from './components/SignalSpine'
 import { HeroCover } from './components/HeroCover'
 import { WorkIndex } from './components/WorkIndex'
+import { TechConstellation } from './components/TechConstellation'
 import { AboutSection } from './components/AboutSection'
 import { ContactFooter } from './components/ContactFooter'
-import { CaseStudyPage } from './components/CaseStudyPage'
-import { AwsArchitectureSheet } from './components/AwsArchitectureSheet'
-import type { AwsSectionMode } from './components/diagrams/AwsVpcSection'
-import { PROFILE } from './data/profile'
 
-type RouteState =
-  | { kind: 'home' }
-  | { kind: 'aws-sheet' }
-  | { kind: 'case-study'; slug: string; node?: string; mode?: AwsSectionMode }
+const LazyCaseStudyPage = lazy(() =>
+  import('./components/CaseStudyPage').then((m) => ({ default: m.CaseStudyPage })),
+)
+
+const LazyAwsArchitectureSheet = lazy(() =>
+  import('./components/AwsArchitectureSheet').then((m) => ({
+    default: m.AwsArchitectureSheet,
+  })),
+)
+
+const SCROLL_STORAGE_KEY = 'atlas_work_return'
 
 function parseAwsMode(raw: string | null): AwsSectionMode | undefined {
   if (raw === 'request' || raw === 'infra' || raw === 'simulate') return raw
+  return undefined
+}
+
+function parseTourStep(raw: string | null): number | undefined {
+  if (!raw) return undefined
+  const num = Number(raw)
+  if (Number.isInteger(num) && num >= 1 && num <= 7) return num
   return undefined
 }
 
@@ -36,18 +57,107 @@ function parseLocation(pathname: string, search: string): RouteState {
     const params = new URLSearchParams(search)
     const node = params.get('node') || undefined
     const mode = slug === 'three-tier-aws' ? parseAwsMode(params.get('mode')) : undefined
-    return { kind: 'case-study', slug, node, mode }
+    const tourStep = parseTourStep(params.get('tour'))
+    return { kind: 'case-study', slug, node, mode, tourStep }
   }
   return { kind: 'home' }
 }
 
-const SCROLL_STORAGE_KEY = 'atlas_work_return'
+function buildCaseStudyUrl(
+  slug: string,
+  options: {
+    node?: string
+    mode?: AwsSectionMode
+    tourStep?: number
+    hash?: string
+  },
+): string {
+  const params = new URLSearchParams()
+  if (options.node) {
+    params.set('node', options.node)
+  }
+  if (options.mode && slug === 'three-tier-aws' && options.mode !== 'request') {
+    params.set('mode', options.mode)
+  }
+  if (typeof options.tourStep === 'number' && options.tourStep >= 1 && options.tourStep <= 7) {
+    params.set('tour', String(options.tourStep))
+  }
+  const qs = params.toString()
+  const hash = options.hash
+    ? options.hash.startsWith('#')
+      ? options.hash
+      : `#${options.hash}`
+    : ''
+  return `/work/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}${hash}`
+}
+
+function scrollToSelectorWithFallback(hash: string, behavior: ScrollBehavior) {
+  if (hash === '#top') {
+    window.scrollTo({ top: 0, behavior })
+    return
+  }
+
+  const directEl = document.querySelector<HTMLElement>(hash)
+  if (directEl) {
+    directEl.scrollIntoView({ behavior, block: 'start' })
+    return
+  }
+
+  if (hash === '#spatial-model') {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    const spatialBtn = buttons.find((b) =>
+      b.textContent?.toLowerCase().includes('spatial model'),
+    )
+    const spatialContainer = spatialBtn?.closest<HTMLElement>('div.border-t')
+    if (spatialContainer) {
+      spatialContainer.scrollIntoView({ behavior, block: 'center' })
+      return
+    }
+  }
+}
+
+function RouteLoadingFallback({ label, lightPaper = false }: { label: string; lightPaper?: boolean }) {
+  return (
+    <main
+      id="main-content"
+      role="status"
+      aria-live="polite"
+      className={
+        lightPaper
+          ? 'min-h-screen bg-[#E6E2D8] py-20 text-[#1A1B18]'
+          : 'min-h-[70vh] bg-[var(--bg-primary)] py-24 text-[var(--text-primary)]'
+      }
+    >
+      <div className="atlas-container">
+        <div
+          className={
+            lightPaper
+              ? 'inline-flex items-center gap-3 border border-[#D0CCC0] bg-white px-4 py-3 font-mono text-[13px] text-[#4B4C45]'
+              : 'inline-flex items-center gap-3 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 font-mono text-[13px] text-[var(--text-secondary)]'
+          }
+        >
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-2.5 rounded-full bg-[var(--accent-signal)]"
+          />
+          <span>{label}</span>
+        </div>
+      </div>
+    </main>
+  )
+}
 
 export function App() {
   const reducedMotion = usePrefersReducedMotion()
+  const { preference, resolvedTheme, setTheme, cycleTheme } = useTheme()
+
   const [route, setRoute] = useState<RouteState>(() =>
     parseLocation(window.location.pathname, window.location.search),
   )
+  const routeRef = useRef<RouteState>(route)
+  routeRef.current = route
+
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
   const [playIntro, setPlayIntro] = useState<boolean>(() => {
     const initial = parseLocation(window.location.pathname, window.location.search)
@@ -79,6 +189,7 @@ export function App() {
     }
   }, [])
 
+  // Update document title & mark intro played off-home
   useEffect(() => {
     if (route.kind === 'aws-sheet') {
       document.title = `Three-tier AWS Architecture Sheet — ${PROFILE.name}`
@@ -101,27 +212,46 @@ export function App() {
     const onPopState = () => {
       const next = parseLocation(window.location.pathname, window.location.search)
       if (next.kind === 'home') {
+        markHeroIntroPlayed()
         setPlayIntro(false)
-        try {
-          const saved = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
-          if (saved) {
-            const parsed = JSON.parse(saved) as { slug?: string; scrollY?: number; initiatorKey?: string }
-            const validSlug = getProjectBySlug(parsed.slug)?.slug ?? PROJECTS[0].slug
-            returnFocusSlugRef.current = validSlug
-            returnFocusLinkRef.current = parsed.initiatorKey || null
-            if (typeof parsed.scrollY === 'number') returnScrollRef.current = parsed.scrollY
+
+        const currentHash = window.location.hash
+        if (currentHash && currentHash !== '#work') {
+          returnScrollRef.current = null
+          pendingHashRef.current = currentHash
+        } else {
+          try {
+            const saved = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
+            if (saved) {
+              const parsed = JSON.parse(saved) as {
+                slug?: string
+                scrollY?: number
+                initiatorKey?: string
+              }
+              const validSlug = getProjectBySlug(parsed.slug)?.slug ?? PROJECTS[0].slug
+              returnFocusSlugRef.current = validSlug
+              returnFocusLinkRef.current = parsed.initiatorKey || null
+              if (typeof parsed.scrollY === 'number') {
+                returnScrollRef.current = parsed.scrollY
+              }
+            }
+          } catch {
+            // Ignore
           }
-        } catch {
-          // Ignore
         }
+      } else if (window.location.hash) {
+        pendingHashRef.current = window.location.hash
       }
+
+      routeRef.current = next
       setRoute(next)
     }
+
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  // Restore scroll & focus on return to home
+  // Restore scroll & focus on return to home, or scroll smoothly to pending hash
   useEffect(() => {
     if (route.kind !== 'home') return
 
@@ -132,110 +262,186 @@ export function App() {
       returnScrollRef.current = null
       returnFocusSlugRef.current = null
       returnFocusLinkRef.current = null
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: targetY, behavior: 'auto' })
-        const exactEl = focusLink
-          ? document.querySelector<HTMLElement>(`[data-case-link="${focusLink}"]`)
-          : null
-        const targetEl =
-          exactEl ??
-          (focusSlug
-            ? document.querySelector<HTMLElement>(`[data-project-slug="${focusSlug}"] a`)
-            : null)
-        targetEl?.focus({ preventScroll: true })
+      pendingHashRef.current = null
+
+      let innerFrame = 0
+      const outerFrame = window.requestAnimationFrame(() => {
+        innerFrame = window.requestAnimationFrame(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' })
+          const exactEl = focusLink
+            ? document.querySelector<HTMLElement>(`[data-case-link="${focusLink}"]`)
+            : null
+          const targetEl =
+            exactEl ??
+            (focusSlug
+              ? document.querySelector<HTMLElement>(`[data-project-slug="${focusSlug}"] a`)
+              : null)
+          targetEl?.focus({ preventScroll: true })
+        })
       })
-      return
+      return () => {
+        window.cancelAnimationFrame(outerFrame)
+        if (innerFrame) window.cancelAnimationFrame(innerFrame)
+      }
     }
 
     if (pendingHashRef.current) {
       const hash = pendingHashRef.current
       pendingHashRef.current = null
-      window.requestAnimationFrame(() => {
-        if (hash === '#top') {
-          window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
-        } else {
-          const el = document.querySelector(hash)
-          el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' })
-        }
+      const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
+
+      let innerFrame = 0
+      const outerFrame = window.requestAnimationFrame(() => {
+        innerFrame = window.requestAnimationFrame(() => {
+          scrollToSelectorWithFallback(hash, behavior)
+        })
       })
+      return () => {
+        window.cancelAnimationFrame(outerFrame)
+        if (innerFrame) window.cancelAnimationFrame(innerFrame)
+      }
     }
   }, [route.kind, reducedMotion])
 
-  const handleOpenCaseStudy = useCallback(
-    (slug: string, node?: string, initiatorKey?: string, mode?: AwsSectionMode) => {
+  const handleOpenCaseStudy: OpenCaseStudyFn = useCallback(
+    (slug: string, options?: OpenCaseStudyOptions) => {
       markHeroIntroPlayed()
       setPlayIntro(false)
+
+      const current = routeRef.current
       const validSlug = getProjectBySlug(slug)?.slug ?? PROJECTS[0].slug
-      try {
-        window.sessionStorage.setItem(
-          SCROLL_STORAGE_KEY,
-          JSON.stringify({ slug: validSlug, scrollY: window.scrollY, initiatorKey }),
-        )
-      } catch {
-        // Ignore
+
+      if (current.kind === 'home') {
+        try {
+          window.sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify({
+              slug: validSlug,
+              scrollY: window.scrollY,
+              initiatorKey: options?.initiatorKey,
+            }),
+          )
+        } catch {
+          // Ignore
+        }
       }
-      const params = new URLSearchParams()
-      if (node) params.set('node', node)
-      if (mode && slug === 'three-tier-aws') params.set('mode', mode)
-      const query = params.toString() ? `?${params.toString()}` : ''
-      window.history.pushState({ slug, node, mode }, '', `/work/${encodeURIComponent(slug)}${query}`)
-      setRoute({ kind: 'case-study', slug, node, mode })
+
+      const mode = slug === 'three-tier-aws' ? options?.mode : undefined
+      const tourStep =
+        typeof options?.tourStep === 'number' &&
+        options.tourStep >= 1 &&
+        options.tourStep <= 7
+          ? options.tourStep
+          : undefined
+      const node = options?.node
+      const hash = options?.hash
+
+      const url = buildCaseStudyUrl(slug, { node, mode, tourStep, hash })
+      const nextState: RouteState = {
+        kind: 'case-study',
+        slug,
+        node,
+        mode,
+        tourStep,
+      }
+
+      if (hash) {
+        pendingHashRef.current = hash.startsWith('#') ? hash : `#${hash}`
+      }
+
+      window.history.pushState(nextState, '', url)
+      routeRef.current = nextState
+      setRoute(nextState)
+
+      // If already viewing this case study and a hash target was requested, scroll directly
+      if (current.kind === 'case-study' && current.slug === slug && hash) {
+        const targetHash = hash.startsWith('#') ? hash : `#${hash}`
+        const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            scrollToSelectorWithFallback(targetHash, behavior)
+          })
+        })
+      }
     },
-    [],
+    [reducedMotion],
   )
 
-  const activeSlug = route.kind === 'case-study' ? route.slug : undefined
-  const activeMode = route.kind === 'case-study' ? route.mode : undefined
-  const activeNode = route.kind === 'case-study' ? route.node : undefined
+  const handleSelectCaseStudyNode = useCallback((nodeId: string) => {
+    const current = routeRef.current
+    if (current.kind !== 'case-study') return
 
-  const handleSelectCaseStudyNode = useCallback(
-    (nodeId: string) => {
-      if (!activeSlug) return
-      const params = new URLSearchParams()
-      params.set('node', nodeId)
-      if (activeMode && activeSlug === 'three-tier-aws') params.set('mode', activeMode)
-      const url = `/work/${encodeURIComponent(activeSlug)}?${params.toString()}`
-      window.history.replaceState({ slug: activeSlug, node: nodeId, mode: activeMode }, '', url)
-      setRoute((prev) =>
-        prev.kind === 'case-study' && prev.slug === activeSlug ? { ...prev, node: nodeId } : prev,
-      )
-    },
-    [activeSlug, activeMode],
-  )
+    const nextState: RouteState = { ...current, node: nodeId }
+    const url = buildCaseStudyUrl(current.slug, {
+      node: nodeId,
+      mode: current.mode,
+      tourStep: current.tourStep,
+    })
 
-  const handleChangeAwsMode = useCallback(
-    (nextMode: AwsSectionMode) => {
-      if (activeSlug !== 'three-tier-aws') return
-      const params = new URLSearchParams()
-      if (activeNode) params.set('node', activeNode)
-      if (nextMode !== 'request') params.set('mode', nextMode)
-      const qs = params.toString()
-      const url = `/work/three-tier-aws${qs ? `?${qs}` : ''}`
-      window.history.replaceState({ slug: 'three-tier-aws', node: activeNode, mode: nextMode }, '', url)
-      setRoute((prev) =>
-        prev.kind === 'case-study' && prev.slug === 'three-tier-aws'
-          ? { ...prev, mode: nextMode }
-          : prev,
-      )
-    },
-    [activeSlug, activeNode],
-  )
+    window.history.replaceState(nextState, '', url)
+    routeRef.current = nextState
+    setRoute(nextState)
+  }, [])
+
+  const handleChangeAwsMode = useCallback((nextMode: AwsSectionMode) => {
+    const current = routeRef.current
+    if (current.kind !== 'case-study' || current.slug !== 'three-tier-aws') return
+
+    const nextState: RouteState = { ...current, mode: nextMode }
+    const url = buildCaseStudyUrl('three-tier-aws', {
+      node: current.node,
+      mode: nextMode,
+      tourStep: current.tourStep,
+    })
+
+    window.history.replaceState(nextState, '', url)
+    routeRef.current = nextState
+    setRoute(nextState)
+  }, [])
+
+  const handleChangeTourStep = useCallback((step?: number) => {
+    const current = routeRef.current
+    if (current.kind !== 'case-study') return
+
+    const validStep =
+      typeof step === 'number' && Number.isInteger(step) && step >= 1 && step <= 7
+        ? step
+        : undefined
+    const nextState: RouteState = { ...current, tourStep: validStep }
+    const url = buildCaseStudyUrl(current.slug, {
+      node: current.node,
+      mode: current.mode,
+      tourStep: validStep,
+    })
+
+    window.history.replaceState(nextState, '', url)
+    routeRef.current = nextState
+    setRoute(nextState)
+  }, [])
 
   const handleOpenAwsSheet = useCallback(() => {
     markHeroIntroPlayed()
     setPlayIntro(false)
-    window.history.pushState({ kind: 'aws-sheet' }, '', '/work/three-tier-aws/sheet')
-    setRoute({ kind: 'aws-sheet' })
+    const nextState: RouteState = { kind: 'aws-sheet' }
+    window.history.pushState(nextState, '', '/work/three-tier-aws/sheet')
+    routeRef.current = nextState
+    setRoute(nextState)
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
 
   const handleBackToWork = useCallback(() => {
     markHeroIntroPlayed()
     setPlayIntro(false)
+
     let savedY: number | null = null
     try {
       const raw = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
       if (raw) {
-        const parsed = JSON.parse(raw) as { slug?: string; scrollY?: number; initiatorKey?: string }
+        const parsed = JSON.parse(raw) as {
+          slug?: string
+          scrollY?: number
+          initiatorKey?: string
+        }
         const validSlug = getProjectBySlug(parsed.slug)?.slug ?? PROJECTS[0].slug
         returnFocusSlugRef.current = validSlug
         returnFocusLinkRef.current = parsed.initiatorKey || null
@@ -247,36 +453,51 @@ export function App() {
 
     if (savedY !== null) {
       returnScrollRef.current = savedY
-      window.history.pushState({}, '', '/#work')
+      pendingHashRef.current = null
     } else {
       pendingHashRef.current = '#work'
-      window.history.pushState({}, '', '/#work')
     }
-    setRoute({ kind: 'home' })
+
+    const nextState: RouteState = { kind: 'home' }
+    window.history.pushState(nextState, '', '/#work')
+    routeRef.current = nextState
+    setRoute(nextState)
   }, [])
 
   const handleNavigateHome = useCallback(
     (sectionHash?: string) => {
       const targetHash = sectionHash || '#top'
-      if (route.kind !== 'home') {
+      const current = routeRef.current
+
+      if (current.kind !== 'home') {
         markHeroIntroPlayed()
         setPlayIntro(false)
+        returnScrollRef.current = null
+        returnFocusSlugRef.current = null
+        returnFocusLinkRef.current = null
         pendingHashRef.current = targetHash
-        window.history.pushState({}, '', targetHash === '#top' ? '/' : `/${targetHash}`)
-        setRoute({ kind: 'home' })
+
+        const nextState: RouteState = { kind: 'home' }
+        window.history.pushState(
+          nextState,
+          '',
+          targetHash === '#top' ? '/' : `/${targetHash}`,
+        )
+        routeRef.current = nextState
+        setRoute(nextState)
         return
       }
 
+      const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
       if (targetHash === '#top') {
-        window.history.replaceState({}, '', '/')
-        window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+        window.history.replaceState({ kind: 'home' }, '', '/')
+        window.scrollTo({ top: 0, behavior })
       } else {
-        window.history.replaceState({}, '', `/${targetHash}`)
-        const el = document.querySelector(targetHash)
-        el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' })
+        window.history.replaceState({ kind: 'home' }, '', `/${targetHash}`)
+        scrollToSelectorWithFallback(targetHash, behavior)
       }
     },
-    [route.kind, reducedMotion],
+    [reducedMotion],
   )
 
   const activeCaseStudy =
@@ -284,44 +505,86 @@ export function App() {
 
   if (route.kind === 'aws-sheet') {
     return (
-      <MotionConfig reducedMotion="user">
-        <AwsArchitectureSheet
-          onBackToCaseStudy={() => handleOpenCaseStudy('three-tier-aws')}
+      <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+        <CommandPalette
+          isOpen={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+          onNavigateHome={handleNavigateHome}
+          onOpenCaseStudy={handleOpenCaseStudy}
+          onOpenAwsSheet={handleOpenAwsSheet}
+          themePreference={preference}
+          onSetTheme={setTheme}
+          email={PROFILE.email}
+          githubUrl={PROFILE.githubUrl}
+          linkedinUrl={PROFILE.linkedinUrl}
         />
+        <Suspense
+          fallback={<RouteLoadingFallback label="Loading AWS architecture sheet..." lightPaper />}
+        >
+          <LazyAwsArchitectureSheet
+            onBackToCaseStudy={() => handleOpenCaseStudy('three-tier-aws')}
+          />
+        </Suspense>
       </MotionConfig>
     )
   }
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <a className="skip-link" href={route.kind === 'home' ? '#work' : '#main-content'}>
         {route.kind === 'home' ? 'Skip to projects' : 'Skip to case study'}
       </a>
 
-      <Navbar onNavigateHome={handleNavigateHome} />
+      <Navbar
+        onNavigateHome={handleNavigateHome}
+        themePreference={preference}
+        resolvedTheme={resolvedTheme}
+        onSetTheme={setTheme}
+        onCycleTheme={cycleTheme}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+      />
+
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        onNavigateHome={handleNavigateHome}
+        onOpenCaseStudy={handleOpenCaseStudy}
+        onOpenAwsSheet={handleOpenAwsSheet}
+        themePreference={preference}
+        onSetTheme={setTheme}
+        email={PROFILE.email}
+        githubUrl={PROFILE.githubUrl}
+        linkedinUrl={PROFILE.linkedinUrl}
+      />
 
       {route.kind === 'case-study' ? (
         <div id="main-content">
           {activeCaseStudy ? (
-            <CaseStudyPage
-              project={activeCaseStudy}
-              selectedNode={route.node}
-              initialAwsMode={route.mode ?? 'request'}
-              onSelectNode={handleSelectCaseStudyNode}
-              onChangeAwsMode={handleChangeAwsMode}
-              onBackToWork={handleBackToWork}
-              onOpenProject={handleOpenCaseStudy}
-              onOpenSheetView={handleOpenAwsSheet}
-              onGoContact={() => handleNavigateHome('#contact')}
-              reducedMotion={reducedMotion}
-            />
+            <Suspense
+              fallback={<RouteLoadingFallback label={`Loading ${activeCaseStudy.title}...`} />}
+            >
+              <LazyCaseStudyPage
+                project={activeCaseStudy}
+                selectedNode={route.node}
+                initialAwsMode={route.mode ?? 'request'}
+                initialTourStep={route.tourStep}
+                onSelectNode={handleSelectCaseStudyNode}
+                onChangeAwsMode={handleChangeAwsMode}
+                onChangeTourStep={handleChangeTourStep}
+                onBackToWork={handleBackToWork}
+                onOpenProject={handleOpenCaseStudy}
+                onOpenSheetView={handleOpenAwsSheet}
+                onGoContact={() => handleNavigateHome('#contact')}
+                reducedMotion={reducedMotion}
+              />
+            </Suspense>
           ) : (
-            <main className="surface-paper min-h-[70vh] bg-[var(--paper)] py-20 text-[var(--paper-ink)]">
+            <main className="min-h-[70vh] bg-[var(--bg-primary)] py-20 text-[var(--text-primary)]">
               <div className="atlas-container max-w-2xl">
                 <h1 className="font-display text-4xl font-bold tracking-tight">
                   Project not found
                 </h1>
-                <p className="atlas-prose mt-4 text-[var(--paper-muted)]">
+                <p className="atlas-prose mt-4 text-[var(--text-secondary)]">
                   The requested route does not match one of the two active case studies in this portfolio.
                 </p>
                 <a
@@ -331,17 +594,22 @@ export function App() {
                     e.preventDefault()
                     handleBackToWork()
                   }}
-                  className="mt-6 inline-flex min-h-[44px] items-center bg-[var(--paper-ink)] px-5 font-sans text-[14px] font-medium text-[var(--paper-raised)] hover:bg-[var(--vermilion-dark)]"
+                  className="mt-6 inline-flex min-h-[44px] items-center rounded-md bg-[var(--text-primary)] px-5 font-sans text-[14px] font-medium text-[var(--bg-primary)] transition-colors duration-150 hover:bg-[var(--accent-signal)] hover:text-[var(--accent-on-signal)]"
                 >
                   Return to projects
                 </a>
               </div>
             </main>
           )}
-          <ContactFooter onBackToTop={() => handleNavigateHome('#top')} />
+          <ContactFooter
+            onBackToTop={() => handleNavigateHome('#top')}
+            reducedMotion={reducedMotion}
+          />
         </div>
       ) : (
         <>
+          <SignalSpine onNavigateSection={(hash) => handleNavigateHome(hash)} />
+
           <main id="main-content">
             <HeroCover
               playIntro={playIntro}
@@ -359,10 +627,22 @@ export function App() {
               reducedMotion={reducedMotion}
             />
 
-            <AboutSection onOpenProject={handleOpenCaseStudy} />
+            <TechConstellation
+              onOpenCaseStudy={handleOpenCaseStudy}
+              onNavigateSection={(hash) => handleNavigateHome(hash)}
+              reducedMotion={reducedMotion}
+            />
+
+            <AboutSection
+              onOpenProject={handleOpenCaseStudy}
+              reducedMotion={reducedMotion}
+            />
           </main>
 
-          <ContactFooter onBackToTop={() => handleNavigateHome('#top')} />
+          <ContactFooter
+            onBackToTop={() => handleNavigateHome('#top')}
+            reducedMotion={reducedMotion}
+          />
         </>
       )}
     </MotionConfig>

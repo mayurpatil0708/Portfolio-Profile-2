@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'framer-motion'
+import type { OpenCaseStudyFn } from '../types/portfolio'
 
 interface CoverSignalPreviewProps {
   playIntro: boolean
   reducedMotion: boolean
-  onOpenCaseStudy: (slug: string, node?: string, initiatorKey?: string) => void
+  onOpenCaseStudy: OpenCaseStudyFn
 }
 
 type HighlightPath = 'release' | 'request' | null
 
 const STATIONS = [
-  { id: 'commit', index: '01', label: 'Commit', sub: 'GitHub push', x: 64, path: 'release' as const },
-  { id: 'checks', index: '02', label: 'Checks', sub: 'Quality gate & scans', x: 356, path: 'release' as const },
-  { id: 'workload', index: '03', label: 'Workload', sub: 'Docker → EKS pods', x: 656, path: 'release' as const },
-  { id: 'request', index: '04', label: 'Request', sub: 'ALB → App → RDS', x: 968, path: 'request' as const },
+  { id: 'commit', index: '01', label: 'Commit', sub: 'GitHub push', x: 72, path: 'release' as const },
+  { id: 'checks', index: '02', label: 'Checks', sub: 'Quality gate & scans', x: 344, path: 'release' as const },
+  { id: 'workload', index: '03', label: 'Workload', sub: 'Docker → EKS pods', x: 616, path: 'release' as const },
+  { id: 'request', index: '04', label: 'Request', sub: 'ALB → App → RDS', x: 910, path: 'request' as const },
 ]
 
 export function CoverSignalPreview({
@@ -38,46 +39,59 @@ export function CoverSignalPreview({
   ) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
-    onOpenCaseStudy(slug, node, initiatorKey)
+    onOpenCaseStudy(slug, { node, initiatorKey })
   }
 
   return (
-    <div className="mt-6 border-t border-[var(--graphite-edge)] pt-4 md:mt-7 md:pt-5">
-      {/* Tablet & Desktop: Slim 4-station technical figure + two navigable paths */}
+    <div className="mt-6 border-t border-[var(--border-hairline)] pt-4 md:mt-7 md:pt-5">
+      {/* Tablet & Desktop: Dimensional 4-station technical figure + two navigable paths */}
       <div className="hidden sm:block">
-        <div className="mb-2 flex items-center justify-between gap-4">
-          <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--ash-muted)]">
+        <div className="mb-2.5 flex items-center justify-between gap-4">
+          <span className="font-mono text-[11.5px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
             Delivery to Runtime · System Signal
           </span>
-          <span className="font-mono text-[11px] text-[var(--ash-muted)]">
-            01–03 Release · 04 Request
+          <span className="font-mono text-[11.5px] text-[var(--text-secondary)]">
+            <span className="font-medium text-[var(--accent-signal-ink)]">01–03</span> Release ·{' '}
+            <span className="font-medium text-[var(--accent-steel)]">04</span> Request
           </span>
         </div>
 
         <svg
-          viewBox="0 0 1120 74"
+          viewBox="0 0 1120 88"
           className="h-auto w-full select-none overflow-visible"
           role="img"
-          aria-label="Technical preview tracing a vermilion signal across four stations: Commit, Checks, Workload, and Request."
+          aria-label="Dimensional infrastructure preview tracing a signal across four stations: Commit, Checks, Workload on the release path, separated by a boundary tick from Request."
         >
           <defs>
             <marker id="cover-arr-hot" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-              <path d="M 0 0 L 6 3 L 0 6 z" fill="#FF6747" />
+              <path d="M 0 0 L 6 3 L 0 6 z" fill="var(--accent-signal-bright)" />
             </marker>
             <marker id="cover-arr-steel" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-              <path d="M 0 0 L 6 3 L 0 6 z" fill="#6889A8" />
+              <path d="M 0 0 L 6 3 L 0 6 z" fill="var(--accent-steel)" />
             </marker>
           </defs>
 
-          {/* Quiet structural baseline */}
-          <line x1="64" y1="20" x2="1056" y2="20" stroke="#2B2D29" strokeWidth="1.5" />
+          {/* Dimensional recessed rail bed */}
+          <rect
+            x="24"
+            y="6"
+            width="1072"
+            height="36"
+            rx="4"
+            fill="var(--bg-surface)"
+            stroke="var(--border-hairline)"
+            strokeWidth="1"
+          />
 
-          {/* Release segment: 01 Commit -> 02 Checks -> 03 Workload */}
+          {/* Quiet structural baseline */}
+          <line x1="64" y1="24" x2="1056" y2="24" stroke="var(--border-hairline)" strokeWidth="1.5" />
+
+          {/* Release segment: 01 Commit -> 02 Checks -> 03 Workload (ends cleanly before x=776 divider) */}
           <motion.path
-            d="M 64 20 L 656 20"
+            d="M 72 24 L 748 24"
             fill="none"
-            stroke="#FF6747"
-            strokeWidth={releaseActive ? 3 : 2}
+            stroke="var(--accent-signal-bright)"
+            strokeWidth={releaseActive ? 3.2 : 2.2}
             strokeOpacity={releaseDimmed ? 0.35 : 0.96}
             initial={shouldTrace ? { pathLength: 0 } : false}
             animate={{ pathLength: 1 }}
@@ -88,60 +102,99 @@ export function CoverSignalPreview({
             }
           />
 
-          {/* Directional chevrons on release segment (non-color state cues) */}
-          {[210, 506].map((ax) => (
+          {/* Directional chevrons on release segment */}
+          {[208, 480].map((ax) => (
             <line
               key={ax}
               x1={ax - 10}
-              y1="20"
+              y1="24"
               x2={ax + 8}
-              y2="20"
-              stroke="#FF6747"
+              y2="24"
+              stroke="var(--accent-signal-bright)"
               strokeWidth={releaseActive ? 2.5 : 1.75}
               strokeOpacity={releaseDimmed ? 0.35 : 1}
               markerEnd="url(#cover-arr-hot)"
             />
           ))}
 
-          {/* Request segment: 03 Edge/Workload -> 04 Request -> Serving */}
+          {/* Boundary tick cleanly separating Release (01-03) from Request (04) */}
+          <g>
+            <line
+              x1="776"
+              y1="10"
+              x2="776"
+              y2="38"
+              stroke="var(--text-secondary)"
+              strokeWidth="1.25"
+              strokeDasharray="3 3"
+              opacity="0.7"
+            />
+          </g>
+
+          {/* Request segment: starts cleanly past x=776 divider -> 04 Request -> Serving */}
           <motion.path
-            d="M 668 20 L 1052 20"
+            d="M 804 24 L 1052 24"
             fill="none"
-            stroke={requestActive ? '#FF6747' : '#6889A8'}
-            strokeWidth={requestActive ? 3 : 2}
-            strokeDasharray={requestActive ? undefined : '5 3'}
+            stroke={requestActive ? 'var(--accent-signal-bright)' : 'var(--accent-steel)'}
+            strokeWidth={requestActive ? 3.2 : 2.2}
+            strokeDasharray={requestActive ? undefined : '6 4'}
             strokeOpacity={requestDimmed ? 0.35 : 0.96}
             initial={shouldTrace ? { pathLength: 0 } : false}
             animate={{ pathLength: 1 }}
             transition={
               shouldTrace
-                ? { duration: 0.34, delay: 0.86, ease: [0.22, 1, 0.36, 1] }
+                ? { duration: 0.31, delay: 0.72, ease: [0.22, 1, 0.36, 1] }
                 : { duration: 0 }
             }
           />
           <line
-            x1="812"
-            y1="20"
-            x2="830"
-            y2="20"
-            stroke={requestActive ? '#FF6747' : '#6889A8'}
+            x1="842"
+            y1="24"
+            x2="860"
+            y2="24"
+            stroke={requestActive ? 'var(--accent-signal-bright)' : 'var(--accent-steel)'}
             strokeWidth={requestActive ? 2.5 : 1.75}
             strokeOpacity={requestDimmed ? 0.35 : 1}
             markerEnd={requestActive ? 'url(#cover-arr-hot)' : 'url(#cover-arr-steel)'}
           />
 
-          {/* Boundary tick separating delivery pipeline from VPC request flow */}
-          <line
-            x1="856"
-            y1="8"
-            x2="856"
-            y2="32"
-            stroke="#56564E"
-            strokeWidth="1"
-            strokeDasharray="2 2"
-          />
+          {/* Continuous animated signal pulse (disabled under reducedMotion) */}
+          {!reducedMotion && (
+            <>
+              <motion.circle
+                cx={72}
+                cy={24}
+                r={3.5}
+                fill="var(--accent-signal-bright)"
+                opacity={releaseDimmed ? 0.25 : 0.95}
+                initial={{ cx: 72 }}
+                animate={{ cx: [72, 744] }}
+                transition={{
+                  duration: 3.4,
+                  repeat: Infinity,
+                  ease: 'linear',
+                  delay: shouldTrace ? 0.95 : 0.2,
+                }}
+              />
+              <motion.circle
+                cx={804}
+                cy={24}
+                r={3.5}
+                fill={requestActive ? 'var(--accent-signal-bright)' : 'var(--accent-steel)'}
+                opacity={requestDimmed ? 0.25 : 0.95}
+                initial={{ cx: 804 }}
+                animate={{ cx: [804, 1048] }}
+                transition={{
+                  duration: 2.2,
+                  repeat: Infinity,
+                  ease: 'linear',
+                  delay: shouldTrace ? 1.05 : 0.4,
+                }}
+              />
+            </>
+          )}
 
-          {/* 4 Meaningful Stations (labels cleanly below the signal line) */}
+          {/* 4 Dimensional Stations (>= 12px SVG labels for crisp 768px legibility) */}
           {STATIONS.map((st) => {
             const isHighlighted =
               (st.path === 'release' && releaseActive) ||
@@ -152,75 +205,113 @@ export function CoverSignalPreview({
             const strokeColor =
               st.path === 'request'
                 ? requestActive
-                  ? '#FF6747'
-                  : '#6889A8'
-                : '#FF6747'
+                  ? 'var(--accent-signal-bright)'
+                  : 'var(--accent-steel)'
+                : 'var(--accent-signal-bright)'
 
             return (
-              <g key={st.id} opacity={isDim ? 0.48 : 1}>
+              <g key={st.id} opacity={isDim ? 0.46 : 1}>
                 {st.id === 'commit' && (
-                  <rect
-                    x={st.x - 7}
-                    y="13"
-                    width="14"
-                    height="14"
-                    fill="#101110"
-                    stroke={strokeColor}
-                    strokeWidth={isHighlighted ? 2.4 : 1.7}
-                  />
+                  <g>
+                    <rect
+                      x={st.x - 6}
+                      y="17"
+                      width="16"
+                      height="16"
+                      fill="var(--bg-elevated)"
+                      stroke="var(--border-hairline)"
+                      strokeWidth="1"
+                    />
+                    <rect
+                      x={st.x - 8}
+                      y="16"
+                      width="16"
+                      height="16"
+                      fill="var(--bg-primary)"
+                      stroke={strokeColor}
+                      strokeWidth={isHighlighted ? 2.4 : 1.8}
+                    />
+                  </g>
                 )}
                 {st.id === 'checks' && (
                   <polygon
-                    points={`${st.x},10 ${st.x + 10},20 ${st.x},30 ${st.x - 10},20`}
-                    fill="#101110"
+                    points={`${st.x},13 ${st.x + 11},24 ${st.x},35 ${st.x - 11},24`}
+                    fill="var(--bg-primary)"
                     stroke={strokeColor}
-                    strokeWidth={isHighlighted ? 2.4 : 1.7}
+                    strokeWidth={isHighlighted ? 2.4 : 1.8}
                   />
                 )}
                 {st.id === 'workload' && (
                   <g>
                     <rect
                       x={st.x - 9}
-                      y="11"
-                      width="18"
-                      height="18"
-                      fill="#101110"
-                      stroke={strokeColor}
-                      strokeWidth={isHighlighted ? 2.4 : 1.7}
+                      y="15"
+                      width="20"
+                      height="20"
+                      fill="var(--bg-elevated)"
+                      stroke="var(--border-hairline)"
+                      strokeWidth="1"
                     />
-                    <line x1={st.x - 5} y1="20" x2={st.x + 5} y2="20" stroke={strokeColor} strokeWidth="1.4" />
+                    <rect
+                      x={st.x - 11}
+                      y="14"
+                      width="20"
+                      height="20"
+                      fill="var(--bg-primary)"
+                      stroke={strokeColor}
+                      strokeWidth={isHighlighted ? 2.4 : 1.8}
+                    />
+                    <line
+                      x1={st.x - 6}
+                      y1="24"
+                      x2={st.x + 4}
+                      y2="24"
+                      stroke={strokeColor}
+                      strokeWidth="1.5"
+                    />
                   </g>
                 )}
                 {st.id === 'request' && (
                   <g>
                     <circle
                       cx={st.x}
-                      cy="20"
-                      r="10"
-                      fill="#101110"
+                      cy="24"
+                      r="11"
+                      fill="var(--bg-primary)"
                       stroke={strokeColor}
-                      strokeWidth={isHighlighted ? 2.4 : 1.7}
+                      strokeWidth={isHighlighted ? 2.4 : 1.8}
                     />
-                    <circle cx={st.x} cy="20" r="3.5" fill={strokeColor} />
+                    <circle cx={st.x} cy="24" r="4" fill={strokeColor} />
                   </g>
                 )}
 
                 <text
-                  x={st.x - 9}
-                  y="47"
+                  x={st.x - 10}
+                  y="60"
                   fontFamily="IBM Plex Sans, sans-serif"
-                  fontSize="13.5"
+                  fontSize="15"
                   fontWeight="600"
-                  fill={isHighlighted ? '#FFFFFF' : '#F2F0E9'}
+                  fill={isHighlighted ? 'var(--accent-signal-ink)' : 'var(--text-primary)'}
                 >
-                  {st.index} {st.label}
+                  <tspan
+                    fill={
+                      st.path === 'release'
+                        ? 'var(--accent-signal-ink)'
+                        : isHighlighted
+                          ? 'var(--accent-signal-ink)'
+                          : 'var(--accent-steel)'
+                    }
+                  >
+                    {st.index}
+                  </tspan>{' '}
+                  {st.label}
                 </text>
                 <text
-                  x={st.x - 9}
-                  y="63"
+                  x={st.x - 10}
+                  y="78"
                   fontFamily="IBM Plex Mono, monospace"
-                  fontSize="10.5"
-                  fill="#A9A69E"
+                  fontSize="12.5"
+                  fill="var(--text-secondary)"
                 >
                   {st.sub}
                 </text>
@@ -230,7 +321,7 @@ export function CoverSignalPreview({
         </svg>
 
         {/* Two immediately navigable paths */}
-        <div className="mt-2 grid grid-cols-2 gap-4">
+        <div className="mt-3 grid grid-cols-2 gap-4">
           <a
             href="/work/devsecops-on-eks?node=source"
             data-case-link="hero-release"
@@ -239,21 +330,21 @@ export function CoverSignalPreview({
             onMouseLeave={() => setHoveredPath(null)}
             onFocus={() => setHoveredPath('release')}
             onBlur={() => setHoveredPath(null)}
-            className="group flex min-h-[44px] items-center justify-between gap-3 border border-[var(--graphite-edge)] bg-[var(--graphite)] px-3.5 py-2 transition-colors duration-150 hover:border-[var(--vermilion)] focus-visible:border-[var(--vermilion)]"
+            className="group flex min-h-[48px] items-center justify-between gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 transition-colors duration-150 hover:border-[var(--accent-signal)] focus-visible:border-[var(--accent-signal)]"
           >
-            <span className="flex items-center gap-2.5">
-              <span className="inline-block h-[2px] w-4 bg-[var(--vermilion)]" aria-hidden="true" />
+            <span className="flex items-center gap-3">
+              <span className="inline-block h-[2px] w-4 bg-[var(--accent-signal)]" aria-hidden="true" />
               <span>
-                <span className="block font-sans text-[14px] font-medium text-[var(--warm-white)] group-hover:text-[var(--vermilion)]">
+                <span className="block font-sans text-[14px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-signal-ink)]">
                   Follow a release
                 </span>
-                <span className="block font-mono text-[11px] text-[var(--ash-muted)]">
+                <span className="block font-mono text-[11.5px] text-[var(--text-secondary)]">
                   DevSecOps on EKS · Stage 01
                 </span>
               </span>
             </span>
             <ArrowRight
-              className="h-4 w-4 shrink-0 text-[var(--vermilion)] transition-transform duration-150 group-hover:translate-x-0.5"
+              className="h-4 w-4 shrink-0 text-[var(--accent-signal-ink)] transition-transform duration-150 group-hover:translate-x-0.5"
               aria-hidden="true"
             />
           </a>
@@ -266,21 +357,24 @@ export function CoverSignalPreview({
             onMouseLeave={() => setHoveredPath(null)}
             onFocus={() => setHoveredPath('request')}
             onBlur={() => setHoveredPath(null)}
-            className="group flex min-h-[44px] items-center justify-between gap-3 border border-[var(--graphite-edge)] bg-[var(--graphite)] px-3.5 py-2 transition-colors duration-150 hover:border-[var(--vermilion)] focus-visible:border-[var(--vermilion)]"
+            className="group flex min-h-[48px] items-center justify-between gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 transition-colors duration-150 hover:border-[var(--accent-signal)] focus-visible:border-[var(--accent-signal)]"
           >
-            <span className="flex items-center gap-2.5">
-              <span className="inline-block w-4 border-t-2 border-dashed border-[var(--steel)] group-hover:border-[var(--vermilion)]" aria-hidden="true" />
+            <span className="flex items-center gap-3">
+              <span
+                className="inline-block w-4 border-t-2 border-dashed border-[var(--accent-steel)] group-hover:border-[var(--accent-signal)]"
+                aria-hidden="true"
+              />
               <span>
-                <span className="block font-sans text-[14px] font-medium text-[var(--warm-white)] group-hover:text-[var(--vermilion)]">
+                <span className="block font-sans text-[14px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-signal-ink)]">
                   Follow a request
                 </span>
-                <span className="block font-mono text-[11px] text-[var(--ash-muted)]">
+                <span className="block font-mono text-[11.5px] text-[var(--text-secondary)]">
                   Three-tier AWS · Entry point
                 </span>
               </span>
             </span>
             <ArrowRight
-              className="h-4 w-4 shrink-0 text-[var(--steel)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--vermilion)]"
+              className="h-4 w-4 shrink-0 text-[var(--accent-steel)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--accent-signal-ink)]"
               aria-hidden="true"
             />
           </a>
@@ -288,41 +382,44 @@ export function CoverSignalPreview({
       </div>
 
       {/* Narrow Phones (< 640px): Simplified to two clear labeled route lines */}
-      <div className="space-y-2 sm:hidden">
+      <div className="space-y-2.5 sm:hidden">
         <a
           href="/work/devsecops-on-eks?node=source"
           data-case-link="hero-release"
           onClick={(e) => handleNav(e, 'devsecops-on-eks', 'source', 'hero-release')}
-          className="flex min-h-[46px] items-center justify-between gap-3 border border-[var(--graphite-edge)] bg-[var(--graphite)] px-3 py-2 text-left transition-colors duration-150 active:border-[var(--vermilion)]"
+          className="flex min-h-[48px] items-center justify-between gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left transition-colors duration-150 active:border-[var(--accent-signal)]"
         >
           <span className="min-w-0">
-            <span className="flex items-center gap-2 font-sans text-[14px] font-medium text-[var(--warm-white)]">
-              <span className="inline-block h-[2px] w-3.5 shrink-0 bg-[var(--vermilion)]" aria-hidden="true" />
+            <span className="flex items-center gap-2 font-sans text-[14px] font-medium text-[var(--text-primary)]">
+              <span className="inline-block h-[2px] w-3.5 shrink-0 bg-[var(--accent-signal)]" aria-hidden="true" />
               Follow a release
             </span>
-            <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--ash-muted)]">
+            <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--text-secondary)]">
               Commit → Checks → EKS workload
             </span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--vermilion)]" aria-hidden="true" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--accent-signal-ink)]" aria-hidden="true" />
         </a>
 
         <a
           href="/work/three-tier-aws?node=ingress"
           data-case-link="hero-request"
           onClick={(e) => handleNav(e, 'three-tier-aws', 'ingress', 'hero-request')}
-          className="flex min-h-[46px] items-center justify-between gap-3 border border-[var(--graphite-edge)] bg-[var(--graphite)] px-3 py-2 text-left transition-colors duration-150 active:border-[var(--vermilion)]"
+          className="flex min-h-[48px] items-center justify-between gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left transition-colors duration-150 active:border-[var(--accent-signal)]"
         >
           <span className="min-w-0">
-            <span className="flex items-center gap-2 font-sans text-[14px] font-medium text-[var(--warm-white)]">
-              <span className="inline-block w-3.5 shrink-0 border-t-2 border-dashed border-[var(--steel)]" aria-hidden="true" />
+            <span className="flex items-center gap-2 font-sans text-[14px] font-medium text-[var(--text-primary)]">
+              <span
+                className="inline-block w-3.5 shrink-0 border-t-2 border-dashed border-[var(--accent-steel)]"
+                aria-hidden="true"
+              />
               Follow a request
             </span>
-            <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--ash-muted)]">
+            <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--text-secondary)]">
               Internet → ALB → App → Isolated RDS
             </span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--steel)]" aria-hidden="true" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--accent-steel)]" aria-hidden="true" />
         </a>
       </div>
     </div>

@@ -1,4 +1,6 @@
-export type CloudLayerId = 'ingress' | 'compute' | 'storage'
+import type { CameraPresetId, CloudLayerId } from '../../types/portfolio'
+
+export type { CameraPresetId, CloudLayerId }
 
 export interface CloudLayerSpec {
   id: CloudLayerId
@@ -10,6 +12,14 @@ export interface CloudLayerSpec {
   targetSlug: string
   targetNode: string
   targetHref: string
+}
+
+export interface CameraPresetSpec {
+  id: CameraPresetId
+  label: string
+  yaw: number
+  pitch: number
+  separation?: number
 }
 
 export const CLOUD_LAYERS: CloudLayerSpec[] = [
@@ -68,3 +78,31 @@ export const ROTATION_BOUNDS = {
   minPitch: 0.18,
   maxPitch: 0.86,
 } as const
+
+export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetSpec> = {
+  isometric: {
+    id: 'isometric',
+    label: 'Isometric',
+    yaw: -0.56,
+    pitch: 0.44,
+  },
+  top: {
+    id: 'top',
+    label: 'Top-Down',
+    yaw: -0.08,
+    pitch: 0.84,
+  },
+  front: {
+    id: 'front',
+    label: 'Front',
+    yaw: 0.0,
+    pitch: 0.22,
+  },
+  side: {
+    id: 'side',
+    label: 'Exploded Side',
+    yaw: -1.28,
+    pitch: 0.3,
+    separation: 0.72,
+  },
+}

@@ -1,27 +1,73 @@
+:root,
+:root[data-theme='dark'] {
+  /* Semantic Theme Palette: Deep Charcoal & Signal Vermilion */
+  --bg-primary: #090A0B;
+  --bg-surface: #111315;
+  --bg-elevated: #191C20;
+  --text-primary: #F2F1ED;
+  --text-secondary: #A3A8AE;
+  --accent-signal: #FF6542;
+  --accent-signal-ink: #FF6542;
+  --accent-on-signal: #090A0B;
+  --accent-signal-bright: #FF6542;
+  --accent-steel: #779FCC;
+  --accent-healthy: #72D6A0;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+
+  /* Syntax Highlighting Tokens (Dark) */
+  --code-comment: #7D8590;
+  --code-keyword: #FF886D;
+  --code-string: #72D6A0;
+  --code-number: #779FCC;
+  --code-key: #E6C57A;
+}
+
+:root[data-theme='light'] {
+  /* Semantic Theme Palette: Warm Editorial Paper */
+  --bg-primary: #F0EFEA;
+  --bg-surface: #F8F7F3;
+  --bg-elevated: #E7E5DE;
+  --text-primary: #161819;
+  --text-secondary: #555B60;
+  --accent-signal: #C83F20;
+  --accent-signal-ink: #B4361A;
+  --accent-on-signal: #FFFFFF;
+  --accent-signal-bright: #FF6542;
+  --accent-steel: #2D5885;
+  --accent-healthy: #166A40;
+  --border-hairline: rgba(22, 24, 25, 0.12);
+
+  /* Syntax Highlighting Tokens (Light) */
+  --code-comment: #6A6E73;
+  --code-keyword: #B03217;
+  --code-string: #1E7A4C;
+  --code-number: #2D5885;
+  --code-key: #7A5413;
+}
+
 :root {
-  /* Palette: Deep Charcoal, Warm Ivory, Graphite, Signal Vermilion, Steel Blue */
-  --ink-black: #101110;
-  --graphite: #1B1D1A;
-  --graphite-edge: #2B2D29;
-  --warm-white: #F2F0E9;
-  --ash-muted: #A9A69E;
+  /* Legacy Token Aliases -> Semantic Theme Mapping (smooth transition across 2A–2D) */
+  --ink-black: var(--bg-primary);
+  --graphite: var(--bg-surface);
+  --graphite-edge: var(--border-hairline);
+  --warm-white: var(--text-primary);
+  --ash-muted: var(--text-secondary);
 
-  /* Warm Ivory Drafting Surfaces */
-  --paper: #F2EFE7;
-  --paper-raised: #F8F6F0;
-  --paper-sunken: #E6E2D8;
-  --paper-ink: #1D1E1A;
-  --paper-muted: #56564E;
-  --paper-rule: #D0CCC0;
+  --paper: var(--bg-primary);
+  --paper-raised: var(--bg-surface);
+  --paper-sunken: var(--bg-elevated);
+  --paper-ink: var(--text-primary);
+  --paper-muted: var(--text-secondary);
+  --paper-rule: var(--border-hairline);
 
-  /* Signal & Zone Accents */
-  --vermilion: #FF6747;
-  --vermilion-dark: #C43E22;
-  --steel: #6889A8;
-  --steel-dark: #33577A;
+  --vermilion: var(--accent-signal);
+  --vermilion-dark: var(--accent-signal);
+  --steel: var(--accent-steel);
+  --steel-dark: var(--accent-steel);
 
   /* Typography */
-  --font-display: 'Kanit', sans-serif;
+  --font-monument: 'Kanit', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Kanit', sans-serif;
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -33,4 +79,26 @@
   /* Motion */
   --motion-feedback: 150ms;
   --ease-atlas: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Printable AWS Architecture Sheet always enforces crisp white-paper tokens */
+.sheet-root {
+  --bg-primary: #E6E2D8;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F5F4F0;
+  --text-primary: #1A1B18;
+  --text-secondary: #4B4C45;
+  --accent-signal: #C43E22;
+  --accent-signal-ink: #B4361A;
+  --accent-on-signal: #FFFFFF;
+  --accent-signal-bright: #C43E22;
+  --accent-steel: #33577A;
+  --accent-healthy: #1E7A4C;
+  --border-hairline: #D0CCC0;
+  color-scheme: light;
+}
+
+.sheet-page {
+  background-color: #FFFFFF;
+  color: #1A1B18;
 }

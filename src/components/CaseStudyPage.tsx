@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Boxes,
   ChevronDown,
@@ -105,7 +106,15 @@ export function CaseStudyPage({
   const tourTriggerRef = useRef<HTMLButtonElement>(null)
 
   const [openEvidenceSignal, setOpenEvidenceSignal] = useState(0)
+  const [showBackToTop, setShowBackToTop] = useState(false)
   const otherProject = getOtherProject(project.slug)
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 560)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   const validTourStep =
     typeof initialTourStep === 'number' &&
@@ -204,6 +213,44 @@ export function CaseStudyPage({
   return (
     <main className="min-h-screen bg-[var(--bg-primary)] pb-14 pt-5 text-[var(--text-primary)] md:pt-7">
       <div className="atlas-container">
+        {/* Accessible Case-Study Breadcrumbs */}
+        <nav aria-label="Breadcrumb" className="mb-3">
+          <ol className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-[var(--text-secondary)]">
+            <li>
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                  e.preventDefault()
+                  window.history.pushState(null, '', '/')
+                  window.dispatchEvent(new PopStateEvent('popstate'))
+                }}
+                className="underline-offset-4 hover:text-[var(--accent-signal)] hover:underline"
+              >
+                Home
+              </a>
+            </li>
+            <li aria-hidden="true">/</li>
+            <li>
+              <a
+                href="/#work"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                  e.preventDefault()
+                  onBackToWork()
+                }}
+                className="underline-offset-4 hover:text-[var(--accent-signal)] hover:underline"
+              >
+                Projects
+              </a>
+            </li>
+            <li aria-hidden="true">/</li>
+            <li aria-current="page" className="font-medium text-[var(--text-primary)]">
+              {project.title}
+            </li>
+          </ol>
+        </nav>
+
         {/* Top Utility Navigation (single canonical home for Tour + Share + Repo) */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
           <a
@@ -780,6 +827,21 @@ export function CaseStudyPage({
           </a>
         </section>
       </div>
+
+      {showBackToTop ? (
+        <button
+          type="button"
+          onClick={() =>
+            window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+          }
+          aria-label="Back to top"
+          className="fixed bottom-5 right-5 z-30 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 font-mono text-[12px] text-[var(--text-primary)] shadow-lg transition-colors hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal)] print:hidden"
+          style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Top</span>
+        </button>
+      ) : null}
     </main>
   )
 }

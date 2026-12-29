@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, Compass, Search, ShieldCheck, Wrench } from 'lucide-react'
+import { ArrowUpRight, Search, ShieldCheck, Wrench } from 'lucide-react'
 import { CONSOLIDATED_EVIDENCE } from '../../../data/evidence'
-import { ROADMAP_DISCLAIMER, ROADMAP_ITEMS, ROADMAP_STATUS_LABEL } from '../../../data/roadmap'
 import type { LabView } from '../../../types/portfolio'
 
 export interface EvidenceRoadmapPanelProps {
@@ -176,50 +175,6 @@ export function EvidenceRoadmapPanel({
               </article>
             )
           })}
-        </div>
-      </section>
-
-      {/* Future Learning Roadmap (Unpublished planning items only) */}
-      <section
-        aria-label="Planned learning roadmap"
-        className="rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-4 sm:p-5"
-      >
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--lab-border)] pb-3">
-          <Compass className="h-4 w-4 text-[var(--lab-warning)]" aria-hidden="true" />
-          <h2 className="font-display text-[17px] font-bold text-[var(--lab-text)]">
-            {ROADMAP_STATUS_LABEL}
-          </h2>
-        </div>
-        <p className="mt-2 font-sans text-[12.5px] text-[var(--lab-text-secondary)]">
-          {ROADMAP_DISCLAIMER}
-        </p>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {ROADMAP_ITEMS.map((topic) => (
-            <div
-              key={topic.id}
-              className="rounded-lg border border-[var(--lab-border)] bg-[var(--lab-canvas)] p-3.5"
-            >
-              <div className="font-mono text-[10.5px] uppercase text-[var(--lab-warning)]">
-                {topic.status} · {topic.focusArea}
-              </div>
-              <h3 className="mt-1 font-sans text-[14px] font-semibold text-[var(--lab-text)]">
-                {topic.title}
-              </h3>
-              <p className="mt-1 font-sans text-[12.5px] leading-[1.45] text-[var(--lab-text-secondary)]">
-                {topic.learningGoal}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {topic.technologies.map((tech) => (
-                  <span
-                    key={tech}
-                    className="rounded border border-[var(--lab-border)] bg-[var(--lab-raised)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--lab-text-muted)]"
-                  >
-                    {tech}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
         </div>
       </section>
     </div>

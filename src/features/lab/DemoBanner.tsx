@@ -40,6 +40,7 @@ export function DemoBanner({
     demoState,
     demoSummaryOpen,
     demoTerminalFeed,
+    sharedEvents,
     startDemo,
     pauseDemo,
     resumeDemo,
@@ -54,6 +55,13 @@ export function DemoBanner({
   } = useLabMeta()
 
   const closeSummaryRef = useRef<HTMLButtonElement>(null)
+  const usedSeekRef = useRef(false)
+
+  useEffect(() => {
+    if (!demoState.active && demoState.status === 'idle') {
+      usedSeekRef.current = false
+    }
+  }, [demoState.active, demoState.status])
 
   useEffect(() => {
     if (!demoSummaryOpen) return
@@ -75,6 +83,58 @@ export function DemoBanner({
     () => monitoring.alerts.filter((a) => !a.resolved).length,
     [monitoring.alerts],
   )
+
+  const recordedFacts = useMemo(() => {
+    const sawFailure = sharedEvents.some((e) => e.type === 'PIPELINE_FAILED')
+    const sawFix =
+      pipeline.appliedFixes.includes('fix-quality-gate') ||
+      sharedEvents.some((e) => e.type === 'PIPELINE_RETRIED')
+    const sawDeploy =
+      pipeline.deployedFromCurrentRun ||
+      sharedEvents.some((e) => e.type === 'DEPLOYMENT_REQUESTED' || e.type === 'DEPLOYMENT_COMPLETED')
+    const sawAlert =
+      monitoring.alerts.length > 0 ||
+      sharedEvents.some((e) => e.type === 'READINESS_FAILED' || e.type === 'METRIC_THRESHOLD_EXCEEDED')
+    const sawRecovery =
+      (monitoring.alerts.length > 0 && monitoring.alerts.every((a) => a.resolved)) ||
+      sharedEvents.some((e) => e.type === 'ALERT_RESOLVED')
+    const healthyCluster =
+      metrics.desired > 0 && metrics.ready === metrics.desired && metrics.unavailable === 0
+
+    let runOutcome: 'full-observed' | 'seek-snapshot' | 'timeout' | 'partial' = 'partial'
+    if (demoState.status === 'timeout') {
+      runOutcome = 'timeout'
+    } else if (
+      usedSeekRef.current &&
+      pipeline.runStatus === 'passed' &&
+      healthyCluster &&
+      activeAlerts === 0
+    ) {
+      runOutcome = 'seek-snapshot'
+    } else if (
+      demoState.status === 'completed' &&
+      sawFailure &&
+      sawFix &&
+      sawDeploy &&
+      sawAlert &&
+      sawRecovery &&
+      healthyCluster &&
+      activeAlerts === 0 &&
+      pipeline.runStatus === 'passed'
+    ) {
+      runOutcome = 'full-observed'
+    }
+
+    return {
+      sawFailure,
+      sawFix,
+      sawDeploy,
+      sawAlert,
+      sawRecovery,
+      healthyCluster,
+      runOutcome,
+    }
+  }, [sharedEvents, pipeline.appliedFixes, pipeline.deployedFromCurrentRun, pipeline.runStatus, monitoring.alerts, metrics.desired, metrics.ready, metrics.unavailable, activeAlerts, demoState.status])
 
   if (!demoState.active && demoState.status === 'idle') {
     return null
@@ -100,6 +160,7 @@ export function DemoBanner({
     } else if (isReady) {
       startDemo(reducedMotion)
     } else if (isCompleted) {
+      usedSeekRef.current = false
       seekDemoScene(0, !reducedMotion, reducedMotion)
     } else {
       resumeDemo(reducedMotion)
@@ -116,9 +177,13 @@ export function DemoBanner({
       desiredReplicas: metrics.desired,
       activeAlerts,
       incidentOutcome:
-        activeAlerts === 0 && metrics.ready === metrics.desired
-          ? 'Recovered to healthy replicas'
-          : 'Simulation paused before full recovery',
+        recordedFacts.runOutcome === 'full-observed'
+          ? 'Observed failure, remediation, and recovery'
+          : recordedFacts.runOutcome === 'seek-snapshot'
+            ? 'Snapshot preview (seeked, not uninterrupted playback)'
+            : recordedFacts.runOutcome === 'timeout'
+              ? 'Timed out before full recovery'
+              : 'Partial run — not all recovery events observed',
     })
   }
 
@@ -191,7 +256,10 @@ export function DemoBanner({
 
               <button
                 type="button"
-                onClick={() => prevDemoScene(reducedMotion)}
+                onClick={() => {
+                  usedSeekRef.current = true
+                  prevDemoScene(reducedMotion)
+                }}
                 disabled={sceneIdx === 0}
                 aria-label="Previous demo scene"
                 className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] text-[var(--lab-text)] disabled:opacity-40"
@@ -201,7 +269,12 @@ export function DemoBanner({
 
               <button
                 type="button"
-                onClick={() => nextDemoScene(reducedMotion)}
+                onClick={() => {
+                  if (sceneIdx !== FROM_COMMIT_TO_RECOVERY_STEPS.length - 1) {
+                    usedSeekRef.current = true
+                  }
+                  nextDemoScene(reducedMotion)
+                }}
                 aria-label={
                   sceneIdx === FROM_COMMIT_TO_RECOVERY_STEPS.length - 1
                     ? 'Open demo summary'
@@ -217,7 +290,10 @@ export function DemoBanner({
 
               <button
                 type="button"
-                onClick={() => seekDemoScene(0, false, reducedMotion)}
+                onClick={() => {
+                  usedSeekRef.current = false
+                  seekDemoScene(0, false, reducedMotion)
+                }}
                 aria-label="Restart demo"
                 className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] text-[var(--lab-text-secondary)] hover:text-[var(--lab-text)]"
               >
@@ -266,7 +342,10 @@ export function DemoBanner({
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => seekDemoScene(idx, false, reducedMotion)}
+                    onClick={() => {
+                      usedSeekRef.current = true
+                      seekDemoScene(idx, false, reducedMotion)
+                    }}
                     aria-label={`Jump to scene ${s.step}: ${s.title}`}
                     aria-current={active ? 'step' : undefined}
                     className={`flex h-6 w-6 items-center justify-center rounded-full border font-mono text-[10px] transition-colors ${
@@ -387,13 +466,44 @@ export function DemoBanner({
               </div>
             </div>
 
-            <p className="mt-4 font-sans text-[14px] leading-[1.6] text-[var(--lab-text-secondary)]">
-              This replay exercised the real browser-local pipeline, Kubernetes, monitoring, and
-              alert-recovery engines: an enforcing SonarQube-style quality gate blocked promotion,
-              fixing the gate allowed v2 deployment, a simulated readiness alert fired, and
-              diagnostic recovery restored healthy pods. Your normal lab workspace was snapshotted
-              and restores intact when you exit.
-            </p>
+            <div
+              data-demo-outcome={recordedFacts.runOutcome}
+              className="mt-4 space-y-2 rounded-lg border border-[var(--lab-border)] bg-[var(--lab-canvas)] p-3.5 text-[13.5px] leading-[1.55] text-[var(--lab-text-secondary)]"
+            >
+              <div className="font-mono text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--lab-text)]">
+                {recordedFacts.runOutcome === 'full-observed'
+                  ? 'Outcome: Full uninterrupted simulation observed'
+                  : recordedFacts.runOutcome === 'seek-snapshot'
+                    ? 'Outcome: Seeked snapshot preview (not an uninterrupted run)'
+                    : recordedFacts.runOutcome === 'timeout'
+                      ? 'Outcome: Incomplete — scene timed out'
+                      : 'Outcome: Partial simulation run'}
+              </div>
+              <p>
+                {recordedFacts.runOutcome === 'full-observed'
+                  ? 'All real engine events fired in sequence: the enforcing quality gate failed and blocked promotion, fix-quality-gate unlocked the v2 rollout, a readiness alert triggered, and recovery restored healthy pods.'
+                  : recordedFacts.runOutcome === 'seek-snapshot'
+                    ? 'You jumped directly to this scene via replay/seek controls. The displayed state comes from the deterministic simulation snapshot rather than uninterrupted 90-second playback.'
+                    : recordedFacts.runOutcome === 'timeout'
+                      ? demoState.errorReason ??
+                        'Playback timed out before the scene predicate completed. Retry the scene or restart from Scene 1.'
+                      : 'Not every stage completed yet. Use Replay or Hands-on Engineer mode to step through any unobserved failure, fix, alert, or recovery transition.'}
+              </p>
+              <ul className="grid grid-cols-1 gap-1 pt-1 font-mono text-[11.5px] sm:grid-cols-2">
+                <li className={recordedFacts.sawFailure ? 'text-[var(--lab-healthy)]' : 'text-[var(--lab-text-muted)]'}>
+                  {recordedFacts.sawFailure ? '✓' : '○'} Quality-gate failure observed
+                </li>
+                <li className={recordedFacts.sawFix ? 'text-[var(--lab-healthy)]' : 'text-[var(--lab-text-muted)]'}>
+                  {recordedFacts.sawFix ? '✓' : '○'} Corrective fix applied
+                </li>
+                <li className={recordedFacts.sawDeploy ? 'text-[var(--lab-healthy)]' : 'text-[var(--lab-text-muted)]'}>
+                  {recordedFacts.sawDeploy ? '✓' : '○'} Deployment promoted to cluster
+                </li>
+                <li className={recordedFacts.sawAlert && recordedFacts.sawRecovery ? 'text-[var(--lab-healthy)]' : 'text-[var(--lab-text-muted)]'}>
+                  {recordedFacts.sawAlert && recordedFacts.sawRecovery ? '✓' : '○'} Alert fired &amp; resolved
+                </li>
+              </ul>
+            </div>
 
             {isTimeout ? (
               <div className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--lab-warning)]/40 bg-[color-mix(in_srgb,var(--lab-warning)_10%,transparent)] p-3 text-[13px] text-[var(--lab-warning)]">

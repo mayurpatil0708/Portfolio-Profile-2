@@ -39,6 +39,9 @@ export interface PodState {
   ageTicks: number
   restarts: number
   phaseTicks: number
+  waitingReason?: 'CrashLoopBackOff' | 'ImagePullBackOff'
+  imageTag?: string
+  envVars?: Record<string, string>
 }
 
 export interface ClusterEvent {

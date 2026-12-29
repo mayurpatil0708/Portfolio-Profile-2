@@ -17,16 +17,30 @@ import type {
   RouteState,
 } from './types/portfolio'
 import { Navbar } from './components/Navbar'
-import { CommandPalette } from './components/CommandPalette'
 import { NotFoundPage } from './components/NotFoundPage'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { SignalSpine } from './components/SignalSpine'
 import { HeroCover } from './components/HeroCover'
 import { WorkIndex } from './components/WorkIndex'
-import { LabPreview } from './features/lab/LabPreview'
-import { TechConstellation } from './components/TechConstellation'
-import { AboutSection } from './components/AboutSection'
 import { ContactFooter } from './components/ContactFooter'
+
+const LazyCommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+)
+
+const LazyLabPreview = lazy(() =>
+  import('./features/lab/LabPreview').then((m) => ({ default: m.LabPreview })),
+)
+
+const LazyTechConstellation = lazy(() =>
+  import('./components/TechConstellation').then((m) => ({
+    default: m.TechConstellation,
+  })),
+)
+
+const LazyAboutSection = lazy(() =>
+  import('./components/AboutSection').then((m) => ({ default: m.AboutSection })),
+)
 
 const LazyCaseStudyPage = lazy(() =>
   import('./components/CaseStudyPage').then((m) => ({ default: m.CaseStudyPage })),
@@ -240,6 +254,17 @@ export function App() {
   routeRef.current = route
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandPaletteOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   const [pendingLabAction, setPendingLabAction] = useState<LabActionType | undefined>(undefined)
 
   const [playIntro, setPlayIntro] = useState<boolean>(() => {
@@ -682,19 +707,23 @@ export function App() {
   if (route.kind === 'aws-sheet') {
     return (
       <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-        <CommandPalette
-          isOpen={commandPaletteOpen}
-          onOpenChange={setCommandPaletteOpen}
-          onNavigateHome={handleNavigateHome}
-          onOpenCaseStudy={handleOpenCaseStudy}
-          onOpenAwsSheet={handleOpenAwsSheet}
-          onOpenLab={handleOpenLab}
-          themePreference={preference}
-          onSetTheme={setTheme}
-          email={PROFILE.email}
-          githubUrl={PROFILE.githubUrl}
-          linkedinUrl={PROFILE.linkedinUrl}
-        />
+        {commandPaletteOpen ? (
+          <Suspense fallback={null}>
+            <LazyCommandPalette
+              isOpen={commandPaletteOpen}
+              onOpenChange={setCommandPaletteOpen}
+              onNavigateHome={handleNavigateHome}
+              onOpenCaseStudy={handleOpenCaseStudy}
+              onOpenAwsSheet={handleOpenAwsSheet}
+              onOpenLab={handleOpenLab}
+              themePreference={preference}
+              onSetTheme={setTheme}
+              email={PROFILE.email}
+              githubUrl={PROFILE.githubUrl}
+              linkedinUrl={PROFILE.linkedinUrl}
+            />
+          </Suspense>
+        ) : null}
         <RouteErrorBoundary
           routeLabel="AWS Architecture Sheet"
           lightPaper
@@ -736,20 +765,24 @@ export function App() {
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
-      <CommandPalette
-        isOpen={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        onNavigateHome={handleNavigateHome}
-        onOpenCaseStudy={handleOpenCaseStudy}
-        onOpenAwsSheet={handleOpenAwsSheet}
-        onOpenLab={handleOpenLab}
-        activeLabView={route.kind === 'lab' ? route.view : undefined}
-        themePreference={preference}
-        onSetTheme={setTheme}
-        email={PROFILE.email}
-        githubUrl={PROFILE.githubUrl}
-        linkedinUrl={PROFILE.linkedinUrl}
-      />
+      {commandPaletteOpen ? (
+        <Suspense fallback={null}>
+          <LazyCommandPalette
+            isOpen={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
+            onNavigateHome={handleNavigateHome}
+            onOpenCaseStudy={handleOpenCaseStudy}
+            onOpenAwsSheet={handleOpenAwsSheet}
+            onOpenLab={handleOpenLab}
+            activeLabView={route.kind === 'lab' ? route.view : undefined}
+            themePreference={preference}
+            onSetTheme={setTheme}
+            email={PROFILE.email}
+            githubUrl={PROFILE.githubUrl}
+            linkedinUrl={PROFILE.linkedinUrl}
+          />
+        </Suspense>
+      ) : null}
 
       {route.kind === 'lab' ? (
         <RouteErrorBoundary
@@ -854,21 +887,27 @@ export function App() {
               reducedMotion={reducedMotion}
             />
 
-            <LabPreview
-              onOpenLab={(view, action) => handleOpenLab(view ?? 'home', action)}
-              reducedMotion={reducedMotion}
-            />
+            <Suspense fallback={<div className="min-h-[360px]" aria-hidden="true" />}>
+              <LazyLabPreview
+                onOpenLab={(view, action) => handleOpenLab(view ?? 'home', action)}
+                reducedMotion={reducedMotion}
+              />
+            </Suspense>
 
-            <TechConstellation
-              onOpenCaseStudy={handleOpenCaseStudy}
-              onNavigateSection={(hash) => handleNavigateHome(hash)}
-              reducedMotion={reducedMotion}
-            />
+            <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+              <LazyTechConstellation
+                onOpenCaseStudy={handleOpenCaseStudy}
+                onNavigateSection={(hash) => handleNavigateHome(hash)}
+                reducedMotion={reducedMotion}
+              />
+            </Suspense>
 
-            <AboutSection
-              onOpenProject={handleOpenCaseStudy}
-              reducedMotion={reducedMotion}
-            />
+            <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+              <LazyAboutSection
+                onOpenProject={handleOpenCaseStudy}
+                reducedMotion={reducedMotion}
+              />
+            </Suspense>
           </main>
 
           <ContactFooter

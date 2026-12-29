@@ -347,7 +347,7 @@ export function executeKubectl(segment: ParsedSegment, bridge: ClusterBridge): K
         { text: '  kubectl scale deployment web-app --replicas=<0-12>' },
         { text: '  kubectl rollout status|history|undo|pause|resume deployment/web-app' },
         { text: '  kubectl delete pod <simulated-pod-name>' },
-        { text: '  kubectl logs <pod-name-or-prefix> [--tail=N]' },
+        { text: '  kubectl logs <pod-name-or-prefix> [--tail=N] [--previous]' },
         { text: '  kubectl top pods|nodes' },
         { text: 'Note: executes locally against the shared browser simulation state.', tone: 'muted' },
       ],
@@ -1074,8 +1074,22 @@ export function executeKubectl(segment: ParsedSegment, bridge: ClusterBridge): K
         }
       }
 
+      const wantsPrevious = Boolean(segment.flags.previous || segment.flags.p)
       const nodeLabel = findNodeName(state, pod.nodeId)
-      const builtLogs = buildSimulatedPodLogs(state, pod, nodeLabel)
+      if (wantsPrevious && pod.restarts === 0 && !pod.waitingReason) {
+        return {
+          exitCode: 1,
+          lines: [
+            {
+              text: `error: previous terminated container "${state.deploymentName}" in pod "${pod.name}" not found`,
+              tone: 'error',
+            },
+          ],
+        }
+      }
+      const builtLogs = wantsPrevious
+        ? buildPreviousContainerLogs(state, pod, nodeLabel)
+        : buildSimulatedPodLogs(state, pod, nodeLabel)
       const sliced = builtLogs.slice(-tailCount)
       return { exitCode: 0, lines: sliced }
     }
@@ -1231,6 +1245,49 @@ function estimateNodeMetrics(
   }
 }
 
+function buildPreviousContainerLogs(
+  state: ClusterState,
+  pod: PodState,
+  nodeLabel: string,
+): TerminalLine[] {
+  const crashTick = Math.max(0, state.tick - 1)
+  const fmt = (t: number) => `[tick=${String(t).padStart(3, '0')}]`
+  if (pod.waitingReason === 'ImagePullBackOff') {
+    return [
+      {
+        text: `${fmt(crashTick)} ERROR kubelet: Failed to pull image "${pod.imageTag ?? `mayur-lab/${state.deploymentName}:${pod.version}`}" on ${nodeLabel} (simulated)`,
+        tone: 'error',
+      },
+      {
+        text: `${fmt(crashTick)} WARN  container never started — no previous runtime stdout available`,
+        tone: 'warning',
+      },
+    ]
+  }
+  return [
+    {
+      text: `${fmt(Math.max(0, crashTick - 2))} INFO  pod=${pod.name} ns=${state.namespace} container=${state.deploymentName} (previous terminated instance, simulated)`,
+      tone: 'muted',
+    },
+    {
+      text: `${fmt(Math.max(0, crashTick - 1))} INFO  kubelet: Started on ${nodeLabel}; restarts=${pod.restarts}`,
+      tone: 'plain',
+    },
+    {
+      text: `${fmt(crashTick)} ERROR app: ${
+        pod.waitingReason === 'CrashLoopBackOff' || !pod.envVars?.CONFIG_MODE
+          ? 'FATAL config validation failed: missing required env var CONFIG_MODE'
+          : 'Process exited unexpectedly (exit code 1)'
+      }`,
+      tone: 'error',
+    },
+    {
+      text: `${fmt(crashTick)} WARN  kubelet: Container terminated with exit code 1; entering BackOff`,
+      tone: 'warning',
+    },
+  ]
+}
+
 function buildSimulatedPodLogs(
   state: ClusterState,
   pod: PodState,
@@ -1358,7 +1415,7 @@ export function getKubectlCompletions(
   }
   if (completedArgs.length === 2) {
     if (sub === 'logs') {
-      return ['--tail=5', '--tail=10', '--tail=20'].filter((f) => f.startsWith(partial))
+      return ['--tail=5', '--tail=10', '--tail=20', '--previous'].filter((f) => f.startsWith(partial))
     }
     const second = completedArgs[1].toLowerCase()
     if (

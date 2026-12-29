@@ -5,6 +5,7 @@
  */
 
 import type { VfsOverride } from './kubectlAdapter.ts'
+import { formatCredentialsText } from '../../../data/credentials.ts'
 
 export const VIRTUAL_HOME = '/home/mayur'
 export const VIRTUAL_USER = 'mayur'
@@ -140,27 +141,7 @@ const SEEDED_FILES: Record<string, string> = {
     '  and contributed to frontend improvements.',
   ].join('\n'),
 
-  '/home/mayur/certifications.txt': [
-    'Credentials & Training',
-    '======================',
-    '',
-    '1. Oracle Cloud Infrastructure 2025 Certified Developer Professional',
-    '   Issuer:         Oracle',
-    '   Classification: Professional Certification',
-    '   Date:           September 2025',
-    '   Note:           Cloud-native application architecture, containers, and OCI developer tooling.',
-    '',
-    '2. AWS Cloud Practitioner Essentials',
-    '   Issuer:         Amazon Web Services',
-    '   Classification: Training Credential (Training)',
-    '   Date:           January 2026',
-    '   Note:           Core AWS compute, VPC networking, IAM, storage, and shared-responsibility foundations.',
-    '',
-    '3. Postman API Fundamentals Student Expert',
-    '   Issuer:         Postman',
-    '   Classification: Developer Credential',
-    '   Note:           REST endpoint inspection, request workflows, and automated API testing.',
-  ].join('\n'),
+  '/home/mayur/certifications.txt': formatCredentialsText(),
 
   '/home/mayur/contact.txt': [
     'Contact',

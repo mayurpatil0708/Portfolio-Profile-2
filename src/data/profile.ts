@@ -1,10 +1,12 @@
 import type { TechCategorySpec, TechSkillSpec } from '../types/portfolio'
+import { FEATURED_CREDENTIALS } from './credentials.ts'
 
 export interface CredentialEntry {
   issuer: string
   title: string
-  classification: 'Professional Certification' | 'Training Credential' | 'Developer Credential'
+  classification: 'Professional Certification' | 'Associate Certification' | 'Course Completion'
   date?: string
+  validUntil?: string
   note: string
 }
 
@@ -96,29 +98,14 @@ export const EXTRACURRICULAR_ACTIVITIES: ExtracurricularActivity[] = [
   },
 ]
 
-export const CREDENTIALS: CredentialEntry[] = [
-  {
-    issuer: 'Oracle',
-    title: 'Oracle Cloud Infrastructure 2025 Certified Developer Professional',
-    classification: 'Professional Certification',
-    date: 'September 2025',
-    note: 'Cloud-native application architecture, containers, and OCI developer tooling.',
-  },
-  {
-    issuer: 'Amazon Web Services',
-    title: 'AWS Cloud Practitioner Essentials',
-    classification: 'Training Credential',
-    date: 'January 2026',
-    note: 'Core AWS compute, VPC networking, IAM, storage, and shared-responsibility foundations.',
-  },
-  {
-    issuer: 'Postman',
-    title: 'Postman API Fundamentals Student Expert',
-    classification: 'Developer Credential',
-    date: undefined,
-    note: 'REST endpoint inspection, request workflows, and automated API testing.',
-  },
-]
+export const CREDENTIALS: CredentialEntry[] = FEATURED_CREDENTIALS.map((c) => ({
+  issuer: c.issuer,
+  title: c.title,
+  classification: c.classification,
+  date: c.issuedDate,
+  validUntil: c.validUntil,
+  note: c.note,
+}))
 
 export const EVIDENCE_SKILLS: EvidenceSkill[] = [
   {

@@ -372,7 +372,7 @@ export function createCommandRegistry(): Map<string, CommandDefinition> {
   register({
     name: 'certifications',
     category: 'Portfolio',
-    description: 'Display verified certifications, training, and developer credentials',
+    description: 'Display global certifications, AWS training, and Udemy course completions',
     usage: 'certifications',
     examples: ['certifications'],
     execute: (_seg, ctx) => {

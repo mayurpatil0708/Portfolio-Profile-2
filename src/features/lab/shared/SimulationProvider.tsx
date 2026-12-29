@@ -88,10 +88,14 @@ import {
 } from './demoController.ts'
 import { isLabToolId } from './labRegistry.ts'
 import {
+  ALL_INCIDENT_IDS,
   LAB_STORAGE_KEY,
+  createDefaultIncidentAttempts,
   type ClusterMetrics,
   type ClusterState,
   type DbConnectivityIncidentState,
+  type IncidentAttemptState,
+  type IncidentId,
   type PodVersion,
   type SelectedResourceRef,
   type SimAction,
@@ -156,6 +160,87 @@ const DEFAULT_DB_CONNECTIVITY_STATE: DbConnectivityIncidentState = {
   allowedPort: null,
   sourceSg: 'sg-stale-bastion',
   appHealthStatus: 'timeout',
+}
+
+function isIncidentConditionFailing(
+  id: IncidentId,
+  cluster: ClusterState,
+  metrics: ClusterMetrics,
+  monitoring: MonitoringState,
+  dbConnectivity: DbConnectivityIncidentState,
+): boolean {
+  switch (id) {
+    case 'db-connectivity':
+      return dbConnectivity.appHealthStatus !== 'connected'
+    case 'high-cpu':
+      return monitoring.alerts.some((a) => a.condition === 'high-cpu' && !a.resolved)
+    case 'readiness-probe':
+      return cluster.pods.some((p) => p.readinessFailed)
+    case 'crashloop':
+      return cluster.pods.some((p) => p.waitingReason === 'CrashLoopBackOff')
+    case 'imagepull':
+      return cluster.pods.some((p) => p.waitingReason === 'ImagePullBackOff')
+    case 'failed-deploy':
+      return cluster.rolloutStatus === 'stalled' || metrics.unavailable > 0
+  }
+}
+
+function isIncidentConditionHealthy(
+  id: IncidentId,
+  cluster: ClusterState,
+  metrics: ClusterMetrics,
+  monitoring: MonitoringState,
+  dbConnectivity: DbConnectivityIncidentState,
+): boolean {
+  switch (id) {
+    case 'db-connectivity':
+      return dbConnectivity.appHealthStatus === 'connected'
+    case 'high-cpu':
+      return (
+        !monitoring.alerts.some((a) => a.condition === 'high-cpu' && !a.resolved) &&
+        metrics.desired > 0 &&
+        metrics.ready === metrics.desired
+      )
+    case 'readiness-probe':
+      return (
+        !cluster.pods.some((p) => p.readinessFailed) &&
+        metrics.desired > 0 &&
+        metrics.ready === metrics.desired
+      )
+    case 'crashloop':
+      return (
+        !cluster.pods.some((p) => p.waitingReason === 'CrashLoopBackOff') &&
+        metrics.desired > 0 &&
+        metrics.ready === metrics.desired
+      )
+    case 'imagepull':
+      return (
+        !cluster.pods.some((p) => p.waitingReason === 'ImagePullBackOff') &&
+        metrics.desired > 0 &&
+        metrics.ready === metrics.desired
+      )
+    case 'failed-deploy':
+      return (
+        cluster.rolloutStatus !== 'stalled' &&
+        metrics.unavailable === 0 &&
+        metrics.desired > 0 &&
+        metrics.ready === metrics.desired
+      )
+  }
+}
+
+function isValidImageTagForRecovery(imageTag: string): boolean {
+  const tag = imageTag.trim().toLowerCase()
+  return Boolean(
+    tag &&
+      !/\s/.test(tag) &&
+      tag.includes(':') &&
+      !tag.endsWith(':') &&
+      !tag.includes('typo') &&
+      !tag.includes('v99') &&
+      !tag.includes('invalid') &&
+      !tag.includes('missing'),
+  )
 }
 
 export interface ClusterContextValue {
@@ -251,6 +336,13 @@ export interface LabMetaContextValue {
   closeShareSummary: () => void
   dbConnectivityIncident: DbConnectivityIncidentState
   updateDbConnectivityIncident: (patch: Partial<DbConnectivityIncidentState>) => void
+  incidentAttempts: Record<IncidentId, IncidentAttemptState>
+  selectedIncidentId: IncidentId
+  setSelectedIncidentId: (id: IncidentId) => void
+  incidentHintsShown: Record<string, number>
+  revealIncidentHint: (id: IncidentId) => void
+  startIncidentAttempt: (id: IncidentId) => void
+  resetIncidentAttempt: (id: IncidentId) => void
   completedChallengeIds: string[]
   completedChallenges: string[]
   activeChallengeId: string | null
@@ -317,6 +409,8 @@ interface WorkspaceSnapshot {
   monitoring: MonitoringState
   infraConfig: SharedInfraConfig
   sharedEvents: SharedLabEvent[]
+  dbConnectivityIncident: DbConnectivityIncidentState
+  incidentAttempts: Record<IncidentId, IncidentAttemptState>
 }
 
 function runRecruiterStateForStep(targetStep: number): {
@@ -706,6 +800,11 @@ export function SimulationProvider({
   const [shareSummaryInput, setShareSummaryInput] = useState<ShareSummaryInput | null>(null)
   const [dbConnectivityIncident, setDbConnectivityIncident] =
     useState<DbConnectivityIncidentState>(DEFAULT_DB_CONNECTIVITY_STATE)
+  const [incidentAttempts, setIncidentAttempts] = useState<
+    Record<IncidentId, IncidentAttemptState>
+  >(createDefaultIncidentAttempts)
+  const [selectedIncidentId, setSelectedIncidentId] = useState<IncidentId>('db-connectivity')
+  const [incidentHintsShown, setIncidentHintsShown] = useState<Record<string, number>>({})
   const [completedChallengeIds, setCompletedChallengeIds] = useState<string[]>(
     getInitialCompletedChallenges,
   )
@@ -734,6 +833,9 @@ export function SimulationProvider({
   demoStateRef.current = demoState
   const dbConnectivityRef = useRef(dbConnectivityIncident)
   dbConnectivityRef.current = dbConnectivityIncident
+  const incidentAttemptsRef = useRef(incidentAttempts)
+  incidentAttemptsRef.current = incidentAttempts
+  const incidentAttemptSeqRef = useRef(1)
   const activeChallengeIdRef = useRef(activeChallengeId)
   activeChallengeIdRef.current = activeChallengeId
   const savedWorkspaceRef = useRef<WorkspaceSnapshot | null>(null)
@@ -794,12 +896,57 @@ export function SimulationProvider({
     })
   }, [])
 
-  // Wrap cluster dispatch to emit shared events & update challenge baseline flags
+  const markIncidentCorrectiveAction = useCallback((id: IncidentId) => {
+    setIncidentAttempts((prev) => {
+      const cur = prev[id]
+      if (!cur.observedFailure || cur.phase === 'resolved') return prev
+      if (cur.correctiveActionTaken && cur.phase === 'recovering') return prev
+      return {
+        ...prev,
+        [id]: {
+          ...cur,
+          phase: 'recovering',
+          correctiveActionTaken: true,
+        },
+      }
+    })
+  }, [])
+
+  // Wrap cluster dispatch to emit shared events & update challenge/incident lifecycle flags
   const dispatchCluster: Dispatch<SimAction> = useCallback(
     (action: SimAction) => {
+      const prevDesired = clusterRef.current.desiredReplicas
       rawDispatchCluster(action)
       if (action.type === 'SET_REPLICAS') {
         recordToolActivity('kubernetes', `Scaled desired replicas to ${action.replicas}`)
+        if (!isDemoDispatchRef.current && action.replicas > prevDesired) {
+          markIncidentCorrectiveAction('high-cpu')
+        }
+      } else if (action.type === 'STEP_REPLICAS') {
+        if (!isDemoDispatchRef.current && action.delta > 0) {
+          markIncidentCorrectiveAction('high-cpu')
+        }
+      } else if (action.type === 'PATCH_POD_CONFIG') {
+        const configMode = action.envVars?.CONFIG_MODE
+        if (
+          !isDemoDispatchRef.current &&
+          typeof configMode === 'string' &&
+          configMode.trim().length > 0
+        ) {
+          markIncidentCorrectiveAction('crashloop')
+        }
+        recordToolActivity('kubernetes', 'Patched pod environment config')
+      } else if (action.type === 'SET_DEPLOYMENT_IMAGE') {
+        if (!isDemoDispatchRef.current && isValidImageTagForRecovery(action.imageTag)) {
+          markIncidentCorrectiveAction('imagepull')
+        }
+        recordToolActivity('kubernetes', `Updated deployment image to ${action.imageTag}`)
+      } else if (action.type === 'RECOVER_STALLED_ROLLOUT') {
+        if (!isDemoDispatchRef.current) {
+          markIncidentCorrectiveAction('failed-deploy')
+          markIncidentCorrectiveAction('readiness-probe')
+        }
+        recordToolActivity('kubernetes', 'Recovered stalled rollout')
       } else if (action.type === 'DELETE_POD') {
         pushSharedEvent({
           source: 'kubernetes',
@@ -832,6 +979,9 @@ export function SimulationProvider({
           }
           recordToolActivity('kubernetes', `Readiness failed on ${action.podIdOrName}`)
         } else {
+          if (!isDemoDispatchRef.current) {
+            markIncidentCorrectiveAction('readiness-probe')
+          }
           recordToolActivity('kubernetes', `Restored readiness on ${action.podIdOrName}`)
         }
       } else if (action.type === 'START_ROLLOUT') {
@@ -859,10 +1009,13 @@ export function SimulationProvider({
         if (activeChallengeIdRef.current) {
           setChallengeBaseline((prev) => ({ ...prev, sawRollback: true }))
         }
+        if (!isDemoDispatchRef.current) {
+          markIncidentCorrectiveAction('failed-deploy')
+        }
         recordToolActivity('kubernetes', 'Rolled back web-app deployment')
       }
     },
-    [pushSharedEvent, recordToolActivity],
+    [pushSharedEvent, recordToolActivity, markIncidentCorrectiveAction],
   )
 
   // Wrap pipeline dispatch to track shared events & activity
@@ -993,6 +1146,9 @@ export function SimulationProvider({
         if (activeChallengeIdRef.current && action.scenario === 'traffic-spike') {
           setChallengeBaseline((b) => ({ ...b, sawTrafficSpike: true }))
         }
+        if (!isDemoDispatchRef.current && action.scenario === 'normal') {
+          markIncidentCorrectiveAction('high-cpu')
+        }
       } else if (action.type === 'ACKNOWLEDGE_ALERT') {
         pushSharedEvent({
           source: 'monitoring',
@@ -1006,7 +1162,7 @@ export function SimulationProvider({
         }
       }
     },
-    [pushSharedEvent, recordToolActivity],
+    [pushSharedEvent, recordToolActivity, markIncidentCorrectiveAction],
   )
 
   // Observe monitoring metrics & alert thresholds for challenge anti-cheat flags
@@ -1420,6 +1576,8 @@ export function SimulationProvider({
         monitoring: monitoringRef.current,
         infraConfig: infraConfigRef.current,
         sharedEvents: sharedEventsRef.current,
+        dbConnectivityIncident: dbConnectivityRef.current,
+        incidentAttempts: incidentAttemptsRef.current,
       }
     }
   }, [])
@@ -1435,6 +1593,8 @@ export function SimulationProvider({
         rawDispatchMonitoring({ type: 'HYDRATE_MONITORING', state: snap.monitoring })
         setInfraConfigState(snap.infraConfig)
         setSharedEvents(snap.sharedEvents)
+        setDbConnectivityIncident(snap.dbConnectivityIncident)
+        setIncidentAttempts(snap.incidentAttempts)
       } finally {
         isDemoDispatchRef.current = false
       }
@@ -1975,12 +2135,44 @@ export function SimulationProvider({
     setShareSummaryOpen(false)
   }, [])
 
-  const updateDbConnectivityIncident = useCallback(
-    (patch: Partial<DbConnectivityIncidentState>) => {
+  const applyDbConnectivityIncidentPatch = useCallback(
+    (patch: Partial<DbConnectivityIncidentState>, options?: { fromSeedOrReset?: boolean }) => {
       const prev = dbConnectivityRef.current
       const merged: DbConnectivityIncidentState = {
         ...prev,
         ...patch,
+      }
+
+      const recordDbAttemptTransition = (isValidFix: boolean) => {
+        if (options?.fromSeedOrReset || isDemoDispatchRef.current) return
+        setIncidentAttempts((attemptsPrev) => {
+          const cur = attemptsPrev['db-connectivity']
+          if (cur.phase === 'resolved') return attemptsPrev
+          if (cur.phase === 'not-started') {
+            return {
+              ...attemptsPrev,
+              'db-connectivity': {
+                attemptId: `inc-${incidentAttemptSeqRef.current++}`,
+                phase: isValidFix ? 'recovering' : 'active',
+                observedFailure: true,
+                correctiveActionTaken: isValidFix,
+                startedAtTick: clusterRef.current.tick,
+                resolvedAtTick: null,
+              },
+            }
+          }
+          if (isValidFix && cur.observedFailure) {
+            return {
+              ...attemptsPrev,
+              'db-connectivity': {
+                ...cur,
+                phase: 'recovering',
+                correctiveActionTaken: true,
+              },
+            }
+          }
+          return attemptsPrev
+        })
       }
 
       if (merged.sourceSg === '0.0.0.0/0') {
@@ -1992,6 +2184,7 @@ export function SimulationProvider({
         }
         dbConnectivityRef.current = next
         setDbConnectivityIncident(next)
+        recordDbAttemptTransition(false)
         return
       }
 
@@ -2004,6 +2197,7 @@ export function SimulationProvider({
         }
         dbConnectivityRef.current = next
         setDbConnectivityIncident(next)
+        recordDbAttemptTransition(false)
         return
       }
 
@@ -2019,6 +2213,7 @@ export function SimulationProvider({
         }
         dbConnectivityRef.current = next
         setDbConnectivityIncident(next)
+        recordDbAttemptTransition(true)
         if (prev.appHealthStatus !== 'connected') {
           pushSharedEvent({
             source: 'challenges',
@@ -2038,8 +2233,120 @@ export function SimulationProvider({
       }
       dbConnectivityRef.current = next
       setDbConnectivityIncident(next)
+      recordDbAttemptTransition(
+        Boolean(patch.sourceSg === 'sg-app-tier' || (patch.allowedPort === 3306 && merged.sourceSg === 'sg-app-tier')),
+      )
     },
     [pushSharedEvent],
+  )
+
+  const updateDbConnectivityIncident = useCallback(
+    (patch: Partial<DbConnectivityIncidentState>) => {
+      applyDbConnectivityIncidentPatch(patch)
+    },
+    [applyDbConnectivityIncidentPatch],
+  )
+
+  const revealIncidentHint = useCallback((id: IncidentId) => {
+    setIncidentHintsShown((prev) => ({
+      ...prev,
+      [id]: (prev[id] ?? 0) + 1,
+    }))
+  }, [])
+
+  const startIncidentAttempt = useCallback(
+    (id: IncidentId) => {
+      const c = clusterRef.current
+      const m = getClusterMetrics(c)
+      setSelectedIncidentId(id)
+      const attemptId = `inc-${incidentAttemptSeqRef.current++}`
+      setIncidentAttempts((prev) => ({
+        ...prev,
+        [id]: {
+          attemptId,
+          phase: 'active',
+          observedFailure: true,
+          correctiveActionTaken: false,
+          startedAtTick: c.tick,
+          resolvedAtTick: null,
+        },
+      }))
+
+      switch (id) {
+        case 'crashloop':
+          dispatchCluster({ type: 'SEED_INCIDENT_POD', incident: 'crashloop' })
+          break
+        case 'imagepull':
+          dispatchCluster({
+            type: 'SEED_INCIDENT_POD',
+            incident: 'imagepull',
+            imageTag: 'mayur/netflix-app:missing-tag',
+          })
+          break
+        case 'high-cpu':
+          dispatchMonitoring({ type: 'SET_SCENARIO', scenario: 'resource-pressure' })
+          rawDispatchMonitoring({
+            type: 'TICK_MONITORING',
+            clusterState: c,
+            metrics: m,
+            simTime: c.tick + 1,
+          })
+          break
+        case 'readiness-probe': {
+          const target = c.pods.find((p) => p.ready) ?? c.pods[0]
+          if (target) {
+            dispatchCluster({
+              type: 'FAIL_POD_READINESS',
+              podIdOrName: target.id,
+              failed: true,
+            })
+          }
+          break
+        }
+        case 'db-connectivity':
+          applyDbConnectivityIncidentPatch(
+            {
+              routePrivateToIsolated: true,
+              sourceSg: 'sg-stale-bastion',
+              allowedPort: null,
+            },
+            { fromSeedOrReset: true },
+          )
+          break
+        case 'failed-deploy':
+          dispatchCluster({
+            type: 'START_ROLLOUT',
+            version: 'v2',
+            maxSurge: c.maxSurge,
+            maxUnavailable: c.maxUnavailable,
+            failReadiness: true,
+          })
+          rawDispatchCluster({ type: 'TICK' })
+          rawDispatchCluster({ type: 'TICK' })
+          break
+      }
+    },
+    [dispatchCluster, dispatchMonitoring, applyDbConnectivityIncidentPatch],
+  )
+
+  const resetIncidentAttempt = useCallback(
+    (id: IncidentId) => {
+      setIncidentAttempts((prev) => ({
+        ...prev,
+        [id]: createDefaultIncidentAttempts()[id],
+      }))
+      if (id === 'db-connectivity') {
+        applyDbConnectivityIncidentPatch(
+          {
+            routePrivateToIsolated: true,
+            sourceSg: 'sg-stale-bastion',
+            allowedPort: null,
+          },
+          { fromSeedOrReset: true },
+        )
+      }
+    },
+    [applyDbConnectivityIncidentPatch],
   )
 
   const captureJourneyWorkspaceIfNeeded = useCallback(() => {
@@ -2050,6 +2357,8 @@ export function SimulationProvider({
         monitoring: monitoringRef.current,
         infraConfig: infraConfigRef.current,
         sharedEvents: sharedEventsRef.current,
+        dbConnectivityIncident: dbConnectivityRef.current,
+        incidentAttempts: incidentAttemptsRef.current,
       }
     }
   }, [])
@@ -2063,6 +2372,8 @@ export function SimulationProvider({
       rawDispatchMonitoring({ type: 'HYDRATE_MONITORING', state: snap.monitoring })
       setInfraConfigState(snap.infraConfig)
       setSharedEvents(snap.sharedEvents)
+      setDbConnectivityIncident(snap.dbConnectivityIncident)
+      setIncidentAttempts(snap.incidentAttempts)
     }
   }, [])
 
@@ -2495,6 +2806,8 @@ export function SimulationProvider({
           monitoring: monitoringRef.current,
           infraConfig: infraConfigRef.current,
           sharedEvents: sharedEventsRef.current,
+          dbConnectivityIncident: dbConnectivityRef.current,
+          incidentAttempts: incidentAttemptsRef.current,
         }
       }
       setActiveChallengeId(challenge.id)
@@ -2514,6 +2827,8 @@ export function SimulationProvider({
       rawDispatchMonitoring({ type: 'HYDRATE_MONITORING', state: snap.monitoring })
       setInfraConfigState(snap.infraConfig)
       setSharedEvents(snap.sharedEvents)
+      setDbConnectivityIncident(snap.dbConnectivityIncident)
+      setIncidentAttempts(snap.incidentAttempts)
     }
   }, [])
 
@@ -2578,6 +2893,87 @@ export function SimulationProvider({
   }, [])
 
   const metrics = useMemo(() => getClusterMetrics(cluster), [cluster])
+
+  // Reconcile per-incident attempts across ALL lab routes so progress persists when leaving Challenges
+  // and resolves only when observedFailure + correctiveActionTaken + verified recovery hold.
+  useEffect(() => {
+    if (demoState.active) return
+    setIncidentAttempts((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of ALL_INCIDENT_IDS) {
+        const cur = prev[id]
+        if (cur.phase === 'not-started') continue
+        const failing = isIncidentConditionFailing(id, cluster, metrics, monitoring, dbConnectivityIncident)
+        const healthy = isIncidentConditionHealthy(id, cluster, metrics, monitoring, dbConnectivityIncident)
+
+        if (failing && !cur.observedFailure && cur.phase === 'active') {
+          next[id] = {
+            ...cur,
+            observedFailure: true,
+            startedAtTick: cur.startedAtTick ?? cluster.tick,
+          }
+          changed = true
+        } else if (failing && cur.phase === 'recovering') {
+          next[id] = { ...cur, phase: 'active', observedFailure: true }
+          changed = true
+        } else if (
+          cur.observedFailure &&
+          cur.correctiveActionTaken &&
+          !failing &&
+          healthy &&
+          cur.phase !== 'resolved'
+        ) {
+          next[id] = {
+            ...cur,
+            phase: 'resolved',
+            resolvedAtTick: cluster.tick,
+            recoveryNote: `Verified recovery after observed failure and remediation (sim tick ${cur.startedAtTick ?? cluster.tick} → ${cluster.tick}).`,
+          }
+          changed = true
+        } else if (
+          cur.observedFailure &&
+          cur.correctiveActionTaken &&
+          !failing &&
+          !healthy &&
+          cur.phase === 'active'
+        ) {
+          next[id] = { ...cur, phase: 'recovering' }
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [
+    demoState.active,
+    cluster,
+    metrics,
+    monitoring,
+    dbConnectivityIncident,
+  ])
+
+  // Advance simulated ticks while ANY incident attempt is actively recovering (even off /lab/challenges)
+  const hasRecoveringIncidentAttempt = useMemo(
+    () => ALL_INCIDENT_IDS.some((id) => incidentAttempts[id].phase === 'recovering'),
+    [incidentAttempts],
+  )
+  const isHighCpuRecovering = incidentAttempts['high-cpu'].phase === 'recovering'
+  useEffect(() => {
+    if (!hasRecoveringIncidentAttempt || isDocumentHidden || demoState.active) return
+    const timer = window.setInterval(() => {
+      rawDispatchCluster({ type: 'TICK' })
+      if (isHighCpuRecovering) {
+        const c = clusterRef.current
+        rawDispatchMonitoring({
+          type: 'TICK_MONITORING',
+          clusterState: c,
+          metrics: getClusterMetrics(c),
+          simTime: c.tick + 1,
+        })
+      }
+    }, 350)
+    return () => window.clearInterval(timer)
+  }, [hasRecoveringIncidentAttempt, isHighCpuRecovering, isDocumentHidden, demoState.active])
 
   const activeChallengeEvaluation = useMemo<ChallengeEvaluationResult | null>(() => {
     if (!activeChallengeId) return null
@@ -2665,6 +3061,9 @@ export function SimulationProvider({
     })
     setInfraConfigState(DEFAULT_SHARED_INFRA_CONFIG)
     setSharedEvents([])
+    setDbConnectivityIncident(DEFAULT_DB_CONNECTIVITY_STATE)
+    setIncidentAttempts(createDefaultIncidentAttempts())
+    setIncidentHintsShown({})
     mergeLabEnvelope(
       {
         cluster: freshCluster,
@@ -2700,6 +3099,10 @@ export function SimulationProvider({
     })
     setInfraConfigState(DEFAULT_SHARED_INFRA_CONFIG)
     setSharedEvents([])
+    setDbConnectivityIncident(DEFAULT_DB_CONNECTIVITY_STATE)
+    setIncidentAttempts(createDefaultIncidentAttempts())
+    setIncidentHintsShown({})
+    setSelectedIncidentId('db-connectivity')
     setLastOpenedToolState(null)
     setLastToolActivity({})
     setRecentTools([])
@@ -2847,6 +3250,13 @@ export function SimulationProvider({
       closeShareSummary,
       dbConnectivityIncident,
       updateDbConnectivityIncident,
+      incidentAttempts,
+      selectedIncidentId,
+      setSelectedIncidentId,
+      incidentHintsShown,
+      revealIncidentHint,
+      startIncidentAttempt,
+      resetIncidentAttempt,
       completedChallengeIds,
       completedChallenges: completedChallengeIds,
       activeChallengeId,
@@ -2923,6 +3333,12 @@ export function SimulationProvider({
       closeShareSummary,
       dbConnectivityIncident,
       updateDbConnectivityIncident,
+      incidentAttempts,
+      selectedIncidentId,
+      incidentHintsShown,
+      revealIncidentHint,
+      startIncidentAttempt,
+      resetIncidentAttempt,
       completedChallengeIds,
       activeChallengeId,
       activeChallengeEvaluation,

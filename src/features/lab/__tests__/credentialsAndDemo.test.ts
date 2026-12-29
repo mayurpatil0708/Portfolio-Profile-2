@@ -33,6 +33,10 @@ import {
 } from '../shared/summaryShare.ts'
 import { getClusterMetrics } from '../kubernetes/simulationEngine.ts'
 import { createInitialMonitoringState } from '../monitoring/monitoringEngine.ts'
+import {
+  ALL_INCIDENT_IDS,
+  createDefaultIncidentAttempts,
+} from '../shared/simulationTypes.ts'
 import { createInitialPipelineState } from '../pipeline/pipelineEngine.ts'
 
 describe('Curated Credentials single source of truth', () => {
@@ -151,6 +155,38 @@ describe('kubectl logs --previous diagnostic support', () => {
     })
     assert.equal(resCrash.exitCode, 0)
     assert.match(resCrash.lines.map((l) => l.text).join('\n'), /CONFIG_MODE/)
+
+    // kubectl get pods must surface CrashLoopBackOff and ImagePullBackOff explicitly
+    const parsedGetPods = parseCommandLine('kubectl get pods')
+    assert.equal(parsedGetPods.ok, true)
+    if (!parsedGetPods.ok) return
+    const resGetCrash = executeKubectl(parsedGetPods.segments[0]!, {
+      state: crashed,
+      dispatch: () => {},
+      generateYaml: (r) => generateYaml(crashed, r),
+    })
+    assert.match(resGetCrash.lines.map((l) => l.text).join('\n'), /CrashLoopBackOff/)
+
+    const imgPull = clusterReducer(initial, {
+      type: 'SEED_INCIDENT_POD',
+      incident: 'imagepull',
+      imageTag: 'mayur/netflix-app:missing-tag',
+    })
+    const resGetImg = executeKubectl(parsedGetPods.segments[0]!, {
+      state: imgPull,
+      dispatch: () => {},
+      generateYaml: (r) => generateYaml(imgPull, r),
+    })
+    assert.match(resGetImg.lines.map((l) => l.text).join('\n'), /ImagePullBackOff/)
+
+    // Shared incident attempts initialize all 6 incidents to not-started
+    const defaults = createDefaultIncidentAttempts()
+    assert.equal(ALL_INCIDENT_IDS.length, 6)
+    for (const id of ALL_INCIDENT_IDS) {
+      assert.equal(defaults[id].phase, 'not-started')
+      assert.equal(defaults[id].observedFailure, false)
+      assert.equal(defaults[id].correctiveActionTaken, false)
+    }
   })
 })
 

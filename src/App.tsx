@@ -19,6 +19,7 @@ import type {
 import { Navbar } from './components/Navbar'
 import { NotFoundPage } from './components/NotFoundPage'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
+import { DeferredSection } from './components/DeferredSection'
 import { SignalSpine } from './components/SignalSpine'
 import { HeroCover } from './components/HeroCover'
 import { WorkIndex } from './components/WorkIndex'
@@ -178,29 +179,92 @@ function buildCaseStudyUrl(
   return `/work/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}${hash}`
 }
 
-function scrollToSelectorWithFallback(hash: string, behavior: ScrollBehavior) {
-  if (hash === '#top') {
-    window.scrollTo({ top: 0, behavior })
-    return
-  }
+type DeferredSectionKey = 'labPreview' | 'constellation' | 'about'
 
-  const directEl = document.querySelector<HTMLElement>(hash)
-  if (directEl) {
-    directEl.scrollIntoView({ behavior, block: 'start' })
-    return
-  }
+const SAFE_HASH_ID_RE = /^[a-zA-Z][a-zA-Z0-9_-]*$/
 
-  if (hash === '#spatial-model') {
+function safeResolveHashId(rawHash: string): string | null {
+  if (!rawHash) return null
+  const stripped = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash
+  if (!stripped) return null
+  const decoded = safeDecodeURIComponent(stripped)
+  if (!decoded || !SAFE_HASH_ID_RE.test(decoded)) return null
+  return decoded
+}
+
+function getDeferredSectionForId(id: string): DeferredSectionKey | null {
+  if (id === 'engineering-lab') return 'labPreview'
+  if (id === 'constellation') return 'constellation'
+  if (
+    id === 'about' ||
+    id === 'education' ||
+    id === 'extracurricular-activities' ||
+    id === 'credentials' ||
+    id === 'other-certificates' ||
+    id === 'contact'
+  ) {
+    return 'about'
+  }
+  return null
+}
+
+function findHashTargetElement(id: string): HTMLElement | null {
+  const directEl = document.getElementById(id)
+  if (directEl && !directEl.hasAttribute('data-deferred-anchor')) return directEl
+  if (directEl) return null
+  if (id === 'spatial-model') {
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
     const spatialBtn = buttons.find((b) =>
       b.textContent?.toLowerCase().includes('spatial model'),
     )
-    const spatialContainer = spatialBtn?.closest<HTMLElement>('div.border-t')
-    if (spatialContainer) {
-      spatialContainer.scrollIntoView({ behavior, block: 'center' })
-      return
-    }
+    return spatialBtn?.closest<HTMLElement>('div.border-t') ?? null
   }
+  return null
+}
+
+function getStickyHeaderOffset(): number {
+  const header = document.querySelector('header')
+  if (!header) return 76
+  const rect = header.getBoundingClientRect()
+  return Math.max(56, Math.ceil(rect.bottom)) + 16
+}
+
+function scrollElementBelowHeader(
+  el: HTMLElement,
+  behavior: ScrollBehavior,
+  blockCenter = false,
+) {
+  const rect = el.getBoundingClientRect()
+  const headerOffset = getStickyHeaderOffset()
+  const currentY = window.scrollY || window.pageYOffset || 0
+  let top = currentY + rect.top - headerOffset
+  if (blockCenter) {
+    top = currentY + rect.top - Math.max(headerOffset, (window.innerHeight - rect.height) / 2)
+  }
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  window.scrollTo({
+    top: Math.max(0, Math.min(maxScroll, top)),
+    behavior: behavior === 'auto' ? ('instant' as ScrollBehavior) : behavior,
+  })
+}
+
+interface NavIntent {
+  seq: number
+  id: string
+  behavior: ScrollBehavior
+  focusTarget: boolean
+  expandOtherCerts: boolean
+}
+
+function getInitialHomeHashId(): string | null {
+  if (typeof window === 'undefined') return null
+  const parsed = parseLocation(
+    window.location.pathname,
+    window.location.search,
+    window.location.hash,
+  )
+  if (parsed.kind !== 'home') return null
+  return safeResolveHashId(window.location.hash)
 }
 
 function RouteLoadingFallback({
@@ -273,14 +337,86 @@ export function App() {
       window.location.search,
       window.location.hash,
     )
+    const initId = safeResolveHashId(window.location.hash)
+    if (initial.kind === 'home' && initId && initId !== 'top') {
+      return false
+    }
     return initial.kind === 'home' && !hasPlayedHeroIntro()
   })
 
   const returnScrollRef = useRef<number | null>(null)
   const returnFocusSlugRef = useRef<string | null>(null)
   const returnFocusLinkRef = useRef<string | null>(null)
-  const pendingHashRef = useRef<string | null>(
-    typeof window !== 'undefined' && window.location.hash ? window.location.hash : null,
+  const navIntentSeqRef = useRef(0)
+
+  const [forcedSections, setForcedSections] = useState<Record<DeferredSectionKey, boolean>>(() => {
+    const initId = getInitialHomeHashId()
+    const key = initId ? getDeferredSectionForId(initId) : null
+    return {
+      labPreview: key === 'labPreview',
+      constellation: key === 'constellation',
+      about: key === 'about',
+    }
+  })
+
+  const [otherCertsExpandRequest, setOtherCertsExpandRequest] = useState<{
+    seq: number
+    focus: boolean
+  } | null>(() => {
+    const initId = getInitialHomeHashId()
+    if (initId === 'other-certificates') {
+      navIntentSeqRef.current = 1
+      return { seq: 1, focus: false }
+    }
+    return null
+  })
+
+  const [navIntent, setNavIntent] = useState<NavIntent | null>(() => {
+    const initId = getInitialHomeHashId()
+    if (!initId || initId === 'top') return null
+    const seq = navIntentSeqRef.current + 1
+    navIntentSeqRef.current = seq
+    return {
+      seq,
+      id: initId,
+      behavior: 'auto',
+      focusTarget: false,
+      expandOtherCerts: initId === 'other-certificates',
+    }
+  })
+
+  const scheduleNavIntent = useCallback(
+    (
+      rawHash: string,
+      options?: { behavior?: ScrollBehavior; focusTarget?: boolean },
+    ) => {
+      const id = safeResolveHashId(rawHash)
+      if (!id) {
+        setNavIntent(null)
+        return
+      }
+      const seq = navIntentSeqRef.current + 1
+      navIntentSeqRef.current = seq
+      const sectionKey = getDeferredSectionForId(id)
+      if (sectionKey) {
+        setForcedSections((prev) =>
+          prev[sectionKey] ? prev : { ...prev, [sectionKey]: true },
+        )
+      }
+      const expandOther = id === 'other-certificates'
+      if (expandOther) {
+        // Focus is managed strictly after palette closes & scroll settles by the navIntent effect
+        setOtherCertsExpandRequest({ seq, focus: false })
+      }
+      setNavIntent({
+        seq,
+        id,
+        behavior: options?.behavior ?? 'auto',
+        focusTarget: Boolean(options?.focusTarget),
+        expandOtherCerts: expandOther,
+      })
+    },
+    [],
   )
 
   // Clean out any retired session-storage project selection cleanly on boot
@@ -337,7 +473,7 @@ export function App() {
     )
   }, [route.kind, resolvedTheme])
 
-  // Sync browser Back / Forward navigation
+  // Sync browser Back / Forward and native hashchange navigation
   useEffect(() => {
     const onPopState = () => {
       const next = parseLocation(
@@ -350,10 +486,14 @@ export function App() {
         setPlayIntro(false)
 
         const currentHash = window.location.hash
-        if (currentHash && currentHash !== '#work') {
+        const hashId = safeResolveHashId(currentHash)
+        if (hashId && hashId !== 'work') {
           returnScrollRef.current = null
-          pendingHashRef.current = currentHash
+          returnFocusSlugRef.current = null
+          returnFocusLinkRef.current = null
+          scheduleNavIntent(currentHash, { behavior: 'auto', focusTarget: false })
         } else {
+          setNavIntent(null)
           try {
             const saved = window.sessionStorage.getItem(SCROLL_STORAGE_KEY)
             if (saved) {
@@ -374,68 +514,204 @@ export function App() {
           }
         }
       } else if (window.location.hash) {
-        pendingHashRef.current = window.location.hash
+        scheduleNavIntent(window.location.hash, { behavior: 'auto', focusTarget: false })
+      } else {
+        setNavIntent(null)
       }
 
       routeRef.current = next
       setRoute(next)
     }
 
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
-
-  // Restore scroll & focus on return to home, or scroll smoothly to pending hash
-  useEffect(() => {
-    if (route.kind !== 'home') return
-
-    if (returnScrollRef.current !== null) {
-      const targetY = returnScrollRef.current
-      const focusSlug = returnFocusSlugRef.current
-      const focusLink = returnFocusLinkRef.current
+    const onHashChange = () => {
+      if (routeRef.current.kind !== 'home' && routeRef.current.kind !== 'case-study') return
+      const hash = window.location.hash
+      const hashId = safeResolveHashId(hash)
+      if (!hashId) return
       returnScrollRef.current = null
       returnFocusSlugRef.current = null
       returnFocusLinkRef.current = null
-      pendingHashRef.current = null
-
-      let innerFrame = 0
-      const outerFrame = window.requestAnimationFrame(() => {
-        innerFrame = window.requestAnimationFrame(() => {
-          window.scrollTo({ top: targetY, behavior: 'auto' })
-          const exactEl = focusLink
-            ? document.querySelector<HTMLElement>(`[data-case-link="${focusLink}"]`)
-            : null
-          const targetEl =
-            exactEl ??
-            (focusSlug
-              ? document.querySelector<HTMLElement>(`[data-project-slug="${focusSlug}"] a`)
-              : null)
-          targetEl?.focus({ preventScroll: true })
-        })
+      const isDeepDeferred =
+        hashId === 'about' ||
+        hashId === 'education' ||
+        hashId === 'extracurricular-activities' ||
+        hashId === 'credentials' ||
+        hashId === 'other-certificates' ||
+        hashId === 'contact'
+      scheduleNavIntent(hash, {
+        behavior: reducedMotion || isDeepDeferred ? 'auto' : 'smooth',
+        focusTarget: false,
       })
-      return () => {
-        window.cancelAnimationFrame(outerFrame)
-        if (innerFrame) window.cancelAnimationFrame(innerFrame)
+    }
+
+    window.addEventListener('popstate', onPopState)
+    window.addEventListener('hashchange', onHashChange)
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener('hashchange', onHashChange)
+    }
+  }, [reducedMotion, scheduleNavIntent])
+
+  // Restore scroll & focus on return to home from case studies (unless an explicit navIntent wins)
+  useEffect(() => {
+    if (route.kind !== 'home' || navIntent) return
+    if (returnScrollRef.current === null) return
+
+    const targetY = returnScrollRef.current
+    const focusSlug = returnFocusSlugRef.current
+    const focusLink = returnFocusLinkRef.current
+    returnScrollRef.current = null
+    returnFocusSlugRef.current = null
+    returnFocusLinkRef.current = null
+
+    let innerFrame = 0
+    const outerFrame = window.requestAnimationFrame(() => {
+      innerFrame = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior })
+        const exactEl = focusLink
+          ? document.querySelector<HTMLElement>(`[data-case-link="${focusLink}"]`)
+          : null
+        const targetEl =
+          exactEl ??
+          (focusSlug
+            ? document.querySelector<HTMLElement>(`[data-project-slug="${focusSlug}"] a`)
+            : null)
+        targetEl?.focus({ preventScroll: true })
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(outerFrame)
+      if (innerFrame) window.cancelAnimationFrame(innerFrame)
+    }
+  }, [route.kind, navIntent])
+
+  // Coordinated bounded-observer navigation effect: waits for lazy sections & disclosures
+  // to mount before scrolling cleanly below the sticky header; cancels on user scroll or route change.
+  useEffect(() => {
+    if (!navIntent) return
+    if (route.kind !== 'home' && route.kind !== 'case-study') return
+
+    const intent = navIntent
+    if (intent.id === 'top') {
+      window.scrollTo({ top: 0, behavior: intent.behavior === 'auto' ? ('instant' as ScrollBehavior) : intent.behavior })
+      setNavIntent(null)
+      return
+    }
+
+    let cancelled = false
+    let settleRaf = 0
+    let focusRaf = 0
+    let observer: MutationObserver | null = null
+    let timeoutId = 0
+
+    const cancelAll = () => {
+      if (cancelled) return
+      cancelled = true
+      if (settleRaf) window.cancelAnimationFrame(settleRaf)
+      if (focusRaf) window.cancelAnimationFrame(focusRaf)
+      if (timeoutId) window.clearTimeout(timeoutId)
+      observer?.disconnect()
+      window.removeEventListener('wheel', onUserScroll)
+      window.removeEventListener('touchmove', onUserScroll)
+      window.removeEventListener('keydown', onUserKey)
+    }
+
+    const onUserScroll = () => {
+      cancelAll()
+      setNavIntent((cur) => (cur?.seq === intent.seq ? null : cur))
+    }
+
+    const onUserKey = (e: KeyboardEvent) => {
+      if (
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'PageDown' ||
+        e.key === 'PageUp' ||
+        e.key === 'Home' ||
+        e.key === 'End' ||
+        e.key === ' '
+      ) {
+        onUserScroll()
       }
     }
 
-    if (pendingHashRef.current) {
-      const hash = pendingHashRef.current
-      pendingHashRef.current = null
-      const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
-
-      let innerFrame = 0
-      const outerFrame = window.requestAnimationFrame(() => {
-        innerFrame = window.requestAnimationFrame(() => {
-          scrollToSelectorWithFallback(hash, behavior)
-        })
-      })
-      return () => {
-        window.cancelAnimationFrame(outerFrame)
-        if (innerFrame) window.cancelAnimationFrame(innerFrame)
+    const tryResolve = (): boolean => {
+      if (cancelled) return true
+      // Contact sits immediately below AboutSection; wait for real AboutSection so mounting it cannot push Contact out of view.
+      const realAbout = document.getElementById('about')
+      if (intent.id === 'contact' && (!realAbout || realAbout.hasAttribute('data-deferred-anchor'))) {
+        return false
       }
+      const el = findHashTargetElement(intent.id)
+      if (!el) return false
+
+      if (intent.expandOtherCerts) {
+        const expandedBtn = el.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+        if (!expandedBtn) return false
+      }
+
+      // Disconnect observer immediately once ready so subsequent mutations never pull user back
+      observer?.disconnect()
+      if (timeoutId) window.clearTimeout(timeoutId)
+
+      settleRaf = window.requestAnimationFrame(() => {
+        if (cancelled) return
+        const freshEl = findHashTargetElement(intent.id)
+        if (!freshEl) return
+        scrollElementBelowHeader(freshEl, intent.behavior, intent.id === 'spatial-model')
+
+        if (intent.focusTarget) {
+          focusRaf = window.requestAnimationFrame(() => {
+            if (cancelled) return
+            if (intent.expandOtherCerts) {
+              const toggle = freshEl.querySelector<HTMLButtonElement>('button[aria-expanded]')
+              toggle?.focus({ preventScroll: true })
+            } else {
+              const focusable =
+                freshEl.matches('h1,h2,h3,button,a,[tabindex]')
+                  ? freshEl
+                  : freshEl.querySelector<HTMLElement>('h1,h2,h3,button,a')
+              if (focusable) {
+                if (!focusable.matches('button,a,[tabindex]')) {
+                  focusable.setAttribute('tabindex', '-1')
+                }
+                focusable.focus({ preventScroll: true })
+              }
+            }
+            cancelAll()
+            setNavIntent((cur) => (cur?.seq === intent.seq ? null : cur))
+          })
+          return
+        }
+
+        cancelAll()
+        setNavIntent((cur) => (cur?.seq === intent.seq ? null : cur))
+      })
+      return true
     }
-  }, [route.kind, reducedMotion])
+
+    window.addEventListener('wheel', onUserScroll, { passive: true })
+    window.addEventListener('touchmove', onUserScroll, { passive: true })
+    window.addEventListener('keydown', onUserKey, { passive: true })
+
+    if (!tryResolve()) {
+      observer = new MutationObserver(() => {
+        tryResolve()
+      })
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-expanded'],
+      })
+      timeoutId = window.setTimeout(() => {
+        cancelAll()
+        setNavIntent((cur) => (cur?.seq === intent.seq ? null : cur))
+      }, 4500)
+    }
+
+    return cancelAll
+  }, [navIntent, route.kind])
 
   const handleOpenCaseStudy: OpenCaseStudyFn = useCallback(
     (slug: string, options?: OpenCaseStudyOptions) => {
@@ -480,25 +756,18 @@ export function App() {
       }
 
       if (hash) {
-        pendingHashRef.current = hash.startsWith('#') ? hash : `#${hash}`
+        const targetHash = hash.startsWith('#') ? hash : `#${hash}`
+        scheduleNavIntent(targetHash, {
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          focusTarget: false,
+        })
       }
 
       window.history.pushState(nextState, '', url)
       routeRef.current = nextState
       setRoute(nextState)
-
-      // If already viewing this case study and a hash target was requested, scroll directly
-      if (current.kind === 'case-study' && current.slug === slug && hash) {
-        const targetHash = hash.startsWith('#') ? hash : `#${hash}`
-        const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            scrollToSelectorWithFallback(targetHash, behavior)
-          })
-        })
-      }
     },
-    [reducedMotion],
+    [reducedMotion, scheduleNavIntent],
   )
 
   const handleSelectCaseStudyNode = useCallback((nodeId: string) => {
@@ -639,51 +908,73 @@ export function App() {
 
     if (savedY !== null) {
       returnScrollRef.current = savedY
-      pendingHashRef.current = null
+      setNavIntent(null)
     } else {
-      pendingHashRef.current = '#work'
+      scheduleNavIntent('#work', { behavior: 'auto', focusTarget: false })
     }
 
     const nextState: RouteState = { kind: 'home' }
     window.history.pushState(nextState, '', '/#work')
     routeRef.current = nextState
     setRoute(nextState)
-  }, [])
+  }, [scheduleNavIntent])
 
   const handleNavigateHome = useCallback(
     (sectionHash?: string) => {
       const targetHash = sectionHash || '#top'
+      const targetId = safeResolveHashId(targetHash)
       const current = routeRef.current
+
+      // Explicit destination always wins over stale case-study return scroll
+      returnScrollRef.current = null
+      returnFocusSlugRef.current = null
+      returnFocusLinkRef.current = null
 
       if (current.kind !== 'home') {
         markHeroIntroPlayed()
         setPlayIntro(false)
-        returnScrollRef.current = null
-        returnFocusSlugRef.current = null
-        returnFocusLinkRef.current = null
-        pendingHashRef.current = targetHash
 
         const nextState: RouteState = { kind: 'home' }
         window.history.pushState(
           nextState,
           '',
-          targetHash === '#top' ? '/' : `/${targetHash}`,
+          targetHash === '#top' || !targetId ? '/' : `/#${targetId}`,
         )
         routeRef.current = nextState
         setRoute(nextState)
+        if (targetId && targetId !== 'top') {
+          scheduleNavIntent(`#${targetId}`, {
+            behavior: 'auto',
+            focusTarget: targetId === 'other-certificates',
+          })
+        } else {
+          setNavIntent(null)
+          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+        }
         return
       }
 
       const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth'
-      if (targetHash === '#top') {
+      if (targetHash === '#top' || !targetId) {
+        setNavIntent(null)
         window.history.replaceState({ kind: 'home' }, '', '/')
-        window.scrollTo({ top: 0, behavior })
+        window.scrollTo({ top: 0, behavior: reducedMotion ? ('instant' as ScrollBehavior) : behavior })
       } else {
-        window.history.replaceState({ kind: 'home' }, '', `/${targetHash}`)
-        scrollToSelectorWithFallback(targetHash, behavior)
+        window.history.replaceState({ kind: 'home' }, '', `/#${targetId}`)
+        scheduleNavIntent(`#${targetId}`, {
+          behavior:
+            targetId === 'credentials' ||
+            targetId === 'other-certificates' ||
+            targetId === 'about' ||
+            targetId === 'education' ||
+            targetId === 'contact'
+              ? 'auto'
+              : behavior,
+          focusTarget: targetId === 'other-certificates',
+        })
       }
     },
-    [reducedMotion],
+    [reducedMotion, scheduleNavIntent],
   )
 
   const activeCaseStudy =
@@ -887,27 +1178,55 @@ export function App() {
               reducedMotion={reducedMotion}
             />
 
-            <Suspense fallback={<div className="min-h-[360px]" aria-hidden="true" />}>
-              <LazyLabPreview
-                onOpenLab={(view, action) => handleOpenLab(view ?? 'home', action)}
-                reducedMotion={reducedMotion}
-              />
-            </Suspense>
+            <DeferredSection
+              forceMount={forcedSections.labPreview}
+              minHeightClass="min-h-[420px]"
+              placeholderLabel="Engineering Lab preview section"
+              placeholderAnchorIds={['engineering-lab']}
+            >
+              <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+                <LazyLabPreview
+                  onOpenLab={(view, action) => handleOpenLab(view ?? 'home', action)}
+                  reducedMotion={reducedMotion}
+                />
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
-              <LazyTechConstellation
-                onOpenCaseStudy={handleOpenCaseStudy}
-                onNavigateSection={(hash) => handleNavigateHome(hash)}
-                reducedMotion={reducedMotion}
-              />
-            </Suspense>
+            <DeferredSection
+              forceMount={forcedSections.constellation}
+              minHeightClass="min-h-[640px]"
+              placeholderLabel="Technology constellation section"
+              placeholderAnchorIds={['constellation']}
+            >
+              <Suspense fallback={<div className="min-h-[640px]" aria-hidden="true" />}>
+                <LazyTechConstellation
+                  onOpenCaseStudy={handleOpenCaseStudy}
+                  onNavigateSection={(hash) => handleNavigateHome(hash)}
+                  reducedMotion={reducedMotion}
+                />
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
-              <LazyAboutSection
-                onOpenProject={handleOpenCaseStudy}
-                reducedMotion={reducedMotion}
-              />
-            </Suspense>
+            <DeferredSection
+              forceMount={forcedSections.about}
+              minHeightClass="min-h-[960px]"
+              placeholderLabel="About, education, and credentials section"
+              placeholderAnchorIds={[
+                'about',
+                'education',
+                'extracurricular-activities',
+                'credentials',
+                'other-certificates',
+              ]}
+            >
+              <Suspense fallback={<div className="min-h-[960px]" aria-hidden="true" />}>
+                <LazyAboutSection
+                  onOpenProject={handleOpenCaseStudy}
+                  reducedMotion={reducedMotion}
+                  otherCertsExpandRequest={otherCertsExpandRequest}
+                />
+              </Suspense>
+            </DeferredSection>
           </main>
 
           <ContactFooter

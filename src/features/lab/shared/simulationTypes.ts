@@ -125,6 +125,54 @@ export interface DbConnectivityIncidentState {
   lastRejectedRule?: string
 }
 
+export type IncidentId =
+  | 'crashloop'
+  | 'imagepull'
+  | 'high-cpu'
+  | 'readiness-probe'
+  | 'db-connectivity'
+  | 'failed-deploy'
+
+export type IncidentAttemptPhase = 'not-started' | 'active' | 'recovering' | 'resolved'
+
+export interface IncidentAttemptState {
+  attemptId: string | null
+  phase: IncidentAttemptPhase
+  observedFailure: boolean
+  correctiveActionTaken: boolean
+  startedAtTick: number | null
+  resolvedAtTick: number | null
+  recoveryNote?: string
+}
+
+export const ALL_INCIDENT_IDS: readonly IncidentId[] = [
+  'crashloop',
+  'imagepull',
+  'high-cpu',
+  'readiness-probe',
+  'db-connectivity',
+  'failed-deploy',
+] as const
+
+export function createDefaultIncidentAttempts(): Record<IncidentId, IncidentAttemptState> {
+  const base = (): IncidentAttemptState => ({
+    attemptId: null,
+    phase: 'not-started',
+    observedFailure: false,
+    correctiveActionTaken: false,
+    startedAtTick: null,
+    resolvedAtTick: null,
+  })
+  return {
+    crashloop: base(),
+    imagepull: base(),
+    'high-cpu': base(),
+    'readiness-probe': base(),
+    'db-connectivity': base(),
+    'failed-deploy': base(),
+  }
+}
+
 export interface TimelineEvent {
   id: string
   simTime: number

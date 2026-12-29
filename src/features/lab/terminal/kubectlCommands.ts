@@ -95,6 +95,9 @@ function splitResourceTarget(positionals: string[]): { resource: string; name?: 
 }
 
 function getPodStatus(pod: PodState): string {
+  if (pod.waitingReason) {
+    return pod.waitingReason
+  }
   if (pod.phase === 'Running' && !pod.ready && pod.readinessFailed) {
     return 'Unready'
   }

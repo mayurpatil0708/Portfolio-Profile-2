@@ -10,7 +10,11 @@ import {
 import type { AboutSectionProps } from '../types/portfolio'
 import { CredentialsShowcase } from './CredentialsShowcase'
 
-export function AboutSection({ onOpenProject, reducedMotion }: AboutSectionProps) {
+export function AboutSection({
+  onOpenProject,
+  reducedMotion,
+  otherCertsExpandRequest,
+}: AboutSectionProps) {
   const timelineRef = useRef<HTMLDivElement | null>(null)
   const { scrollYProgress } = useScroll({
     target: timelineRef,
@@ -291,7 +295,10 @@ export function AboutSection({ onOpenProject, reducedMotion }: AboutSectionProps
         </div>
 
         {/* Certification & Training Showcase */}
-        <CredentialsShowcase reducedMotion={reducedMotion} />
+        <CredentialsShowcase
+          reducedMotion={reducedMotion}
+          otherCertsExpandRequest={otherCertsExpandRequest}
+        />
       </div>
     </section>
   )

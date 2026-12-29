@@ -52,7 +52,10 @@ function getGroupMeta(cred: CredentialRecord): {
   }
 }
 
-export function CredentialsShowcase({ reducedMotion }: CredentialsShowcaseProps) {
+export function CredentialsShowcase({
+  reducedMotion,
+  otherCertsExpandRequest,
+}: CredentialsShowcaseProps) {
   const otherPanelId = useId()
   const [otherExpanded, setOtherExpanded] = useState(false)
   const [modalState, setModalState] = useState<{
@@ -63,21 +66,26 @@ export function CredentialsShowcase({ reducedMotion }: CredentialsShowcaseProps)
 
   const featuredTriggerRefs = useRef<Array<HTMLButtonElement | null>>([])
   const otherTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const otherToggleRef = useRef<HTMLButtonElement | null>(null)
+  const lastHandledExpandSeqRef = useRef(0)
   const returnFocusElRef = useRef<HTMLElement | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  // Allow deep link / command palette to expand Other Certificates when targeting #other-certificates
+  // Expand Other Certificates when explicitly requested by coordinated navigation intent
+  // (works on direct load, pushState/replaceState, and repeating after manual collapse).
   useEffect(() => {
-    const syncHash = () => {
-      if (window.location.hash === '#other-certificates') {
-        setOtherExpanded(true)
-      }
+    if (!otherCertsExpandRequest || otherCertsExpandRequest.seq <= 0) return
+    if (otherCertsExpandRequest.seq === lastHandledExpandSeqRef.current) return
+    lastHandledExpandSeqRef.current = otherCertsExpandRequest.seq
+    setOtherExpanded(true)
+    if (otherCertsExpandRequest.focus) {
+      const frame = window.requestAnimationFrame(() => {
+        otherToggleRef.current?.focus({ preventScroll: true })
+      })
+      return () => window.cancelAnimationFrame(frame)
     }
-    syncHash()
-    window.addEventListener('hashchange', syncHash)
-    return () => window.removeEventListener('hashchange', syncHash)
-  }, [])
+  }, [otherCertsExpandRequest])
 
   const openFeaturedModal = (index: number) => {
     const cred = FEATURED_CREDENTIALS[index]
@@ -332,6 +340,7 @@ export function CredentialsShowcase({ reducedMotion }: CredentialsShowcaseProps)
         className="mt-8 border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
       >
         <button
+          ref={otherToggleRef}
           type="button"
           aria-expanded={otherExpanded}
           aria-controls={otherPanelId}

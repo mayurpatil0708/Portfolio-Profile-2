@@ -51,6 +51,7 @@ interface PaletteCommand {
   destructive?: boolean
   confirmMessage?: string
   searchOnly?: boolean
+  managesFocus?: boolean
   run: () => void
 }
 
@@ -181,6 +182,11 @@ export function CommandPalette({
   const listRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
+
+  const closePaletteOnly = useCallback(() => {
+    restoreFocusRef.current = null
+    onOpenChange(false)
+  }, [onOpenChange])
 
   const closeAndRestoreFocus = useCallback(() => {
     onOpenChange(false)
@@ -544,6 +550,7 @@ export function CommandPalette({
         group: 'Sections',
         keywords: ['udemy', 'other certificates', 'helm', 'ansible', 'terraform', 'docker', 'git', 'courses'],
         icon: ShieldAlert,
+        managesFocus: true,
         run: () => onNavigateHome('#other-certificates'),
       },
       {
@@ -821,6 +828,12 @@ export function CommandPalette({
       setConfirmingCmd(null)
       setRecentIds(writeRecentId(cmd.id))
       const keepsOpen = cmd.id === 'link-email'
+      if (cmd.managesFocus) {
+        // Release palette & body scroll lock before navigation moves focus to the target disclosure
+        closePaletteOnly()
+        cmd.run()
+        return
+      }
       cmd.run()
       if (keepsOpen) {
         window.setTimeout(() => {
@@ -830,7 +843,7 @@ export function CommandPalette({
         closeAndRestoreFocus()
       }
     },
-    [closeAndRestoreFocus],
+    [closeAndRestoreFocus, closePaletteOnly],
   )
 
   const handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

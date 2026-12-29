@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -13,27 +13,14 @@ import {
 } from 'lucide-react'
 import type { LabView } from '../../../types/portfolio'
 import { useCluster, useLabMeta, useMonitoring } from '../shared/SimulationProvider'
-import type { DbConnectivityIncidentState, TimelineEvent } from '../shared/simulationTypes'
+import type {
+  DbConnectivityIncidentState,
+  IncidentAttemptPhase,
+  IncidentId,
+  TimelineEvent,
+} from '../shared/simulationTypes'
 
 type TimelineSeverity = TimelineEvent['severity']
-type IncidentAttemptPhase = 'not-started' | 'active' | 'recovering' | 'resolved'
-
-type IncidentId =
-  | 'crashloop'
-  | 'imagepull'
-  | 'high-cpu'
-  | 'readiness-probe'
-  | 'db-connectivity'
-  | 'failed-deploy'
-
-interface IncidentAttemptState {
-  phase: IncidentAttemptPhase
-  observedFailure: boolean
-  correctiveActionTaken: boolean
-  startedAtTick: number | null
-  resolvedAtTick: number | null
-  recoveryNote?: string
-}
 
 interface IncidentSpec {
   id: IncidentId
@@ -45,14 +32,6 @@ interface IncidentSpec {
   hints: string[]
   toolTarget: LabView
   summary: string
-}
-
-const DEFAULT_ATTEMPT: IncidentAttemptState = {
-  phase: 'not-started',
-  observedFailure: false,
-  correctiveActionTaken: false,
-  startedAtTick: null,
-  resolvedAtTick: null,
 }
 
 const INCIDENT_SCENARIOS: readonly IncidentSpec[] = [
@@ -156,17 +135,6 @@ const INCIDENT_SCENARIOS: readonly IncidentSpec[] = [
   },
 ]
 
-function createInitialAttempts(): Record<IncidentId, IncidentAttemptState> {
-  return {
-    crashloop: { ...DEFAULT_ATTEMPT },
-    imagepull: { ...DEFAULT_ATTEMPT },
-    'high-cpu': { ...DEFAULT_ATTEMPT },
-    'readiness-probe': { ...DEFAULT_ATTEMPT },
-    'db-connectivity': { ...DEFAULT_ATTEMPT },
-    'failed-deploy': { ...DEFAULT_ATTEMPT },
-  }
-}
-
 export interface IncidentTimelinePanelProps {
   onOpenTool: (view: LabView) => void
 }
@@ -204,14 +172,20 @@ function getPhaseBadge(phase: IncidentAttemptPhase): {
 
 export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps) {
   const { metrics, state: cluster, dispatch: dispatchCluster } = useCluster()
-  const { monitoring, dispatchMonitoring } = useMonitoring()
-  const { timelineEvents, dbConnectivityIncident, updateDbConnectivityIncident } = useLabMeta()
+  const { dispatchMonitoring } = useMonitoring()
+  const {
+    timelineEvents,
+    dbConnectivityIncident,
+    updateDbConnectivityIncident,
+    incidentAttempts: attempts,
+    selectedIncidentId: selectedId,
+    setSelectedIncidentId: setSelectedId,
+    incidentHintsShown: hintsShown,
+    revealIncidentHint,
+    startIncidentAttempt: startSharedIncidentAttempt,
+    resetIncidentAttempt: resetSharedIncidentAttempt,
+  } = useLabMeta()
 
-  const [selectedId, setSelectedId] = useState<IncidentId>('db-connectivity')
-  const [attempts, setAttempts] = useState<Record<IncidentId, IncidentAttemptState>>(
-    createInitialAttempts,
-  )
-  const [hintsShown, setHintsShown] = useState<Record<string, number>>({})
   const [severityFilter, setSeverityFilter] = useState<'all' | TimelineSeverity>('all')
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
@@ -220,236 +194,37 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
     [selectedId],
   )
 
-  const isConditionFailing = (id: IncidentId): boolean => {
-    switch (id) {
-      case 'db-connectivity':
-        return dbConnectivityIncident.appHealthStatus !== 'connected'
-      case 'high-cpu':
-        return monitoring.alerts.some((a) => a.condition === 'high-cpu' && !a.resolved)
-      case 'readiness-probe':
-        return cluster.pods.some((p) => p.readinessFailed)
-      case 'crashloop':
-        return cluster.pods.some((p) => p.waitingReason === 'CrashLoopBackOff')
-      case 'imagepull':
-        return cluster.pods.some((p) => p.waitingReason === 'ImagePullBackOff')
-      case 'failed-deploy':
-        return cluster.rolloutStatus === 'stalled' || metrics.unavailable > 0
-    }
-  }
-
-  const isConditionHealthy = (id: IncidentId): boolean => {
-    switch (id) {
-      case 'db-connectivity':
-        return dbConnectivityIncident.appHealthStatus === 'connected'
-      case 'high-cpu':
-        return (
-          !monitoring.alerts.some((a) => a.condition === 'high-cpu' && !a.resolved) &&
-          metrics.desired > 0 &&
-          metrics.ready === metrics.desired
-        )
-      case 'readiness-probe':
-        return (
-          !cluster.pods.some((p) => p.readinessFailed) &&
-          metrics.desired > 0 &&
-          metrics.ready === metrics.desired
-        )
-      case 'crashloop':
-        return (
-          !cluster.pods.some((p) => p.waitingReason === 'CrashLoopBackOff') &&
-          metrics.desired > 0 &&
-          metrics.ready === metrics.desired
-        )
-      case 'imagepull':
-        return (
-          !cluster.pods.some((p) => p.waitingReason === 'ImagePullBackOff') &&
-          metrics.desired > 0 &&
-          metrics.ready === metrics.desired
-        )
-      case 'failed-deploy':
-        return (
-          cluster.rolloutStatus !== 'stalled' &&
-          metrics.unavailable === 0 &&
-          metrics.desired > 0 &&
-          metrics.ready === metrics.desired
-        )
-    }
-  }
-
-  // Reconcile per-attempt state strictly: ONLY transition to `resolved` when failure was
-  // genuinely observed AND a relevant corrective action ran AND sustained health is verified.
-  useEffect(() => {
-    const ids: IncidentId[] = [
-      'crashloop',
-      'imagepull',
-      'high-cpu',
-      'readiness-probe',
-      'db-connectivity',
-      'failed-deploy',
-    ]
-    setAttempts((prev) => {
-      let changed = false
-      const next = { ...prev }
-      for (const id of ids) {
-        const cur = prev[id]
-        const failing = isConditionFailing(id)
-        const healthy = isConditionHealthy(id)
-
-        if (failing && !cur.observedFailure && cur.phase === 'active') {
-          next[id] = {
-            ...cur,
-            observedFailure: true,
-            startedAtTick: cur.startedAtTick ?? cluster.tick,
-          }
-          changed = true
-        } else if (failing && cur.phase === 'recovering') {
-          next[id] = { ...cur, phase: 'active', observedFailure: true }
-          changed = true
-        } else if (
-          cur.observedFailure &&
-          cur.correctiveActionTaken &&
-          !failing &&
-          healthy &&
-          cur.phase !== 'resolved'
-        ) {
-          next[id] = {
-            ...cur,
-            phase: 'resolved',
-            resolvedAtTick: cluster.tick,
-            recoveryNote: `Verified recovery after observed failure and remediation (sim tick ${cur.startedAtTick ?? cluster.tick} → ${cluster.tick}).`,
-          }
-          changed = true
-        } else if (
-          cur.observedFailure &&
-          cur.correctiveActionTaken &&
-          !failing &&
-          !healthy &&
-          cur.phase === 'active'
-        ) {
-          next[id] = { ...cur, phase: 'recovering' }
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cluster.pods, cluster.rolloutStatus, cluster.tick, metrics.ready, metrics.desired, metrics.unavailable, monitoring.alerts, dbConnectivityIncident.appHealthStatus])
-
-  // Advance simulated cluster ticks while an incident attempt is actively recovering
-  // so restarted/rolled-back pods progress genuinely through Starting -> Running/Ready.
-  const hasRecoveringAttempt = Object.values(attempts).some((a) => a.phase === 'recovering')
-  useEffect(() => {
-    if (!hasRecoveringAttempt) return
-    const timer = window.setInterval(() => {
-      dispatchCluster({ type: 'TICK' })
-    }, 350)
-    return () => window.clearInterval(timer)
-  }, [hasRecoveringAttempt, dispatchCluster])
-
   const announce = (msg: string) => {
     setStatusNotice(msg)
     window.setTimeout(() => setStatusNotice(null), 3200)
   }
 
   const startIncidentAttempt = (id: IncidentId) => {
-    setSelectedId(id)
-    setAttempts((prev) => ({
-      ...prev,
-      [id]: {
-        phase: 'active',
-        observedFailure: true,
-        correctiveActionTaken: false,
-        startedAtTick: cluster.tick,
-        resolvedAtTick: null,
-      },
-    }))
-
+    startSharedIncidentAttempt(id)
     switch (id) {
       case 'crashloop':
-        dispatchCluster({ type: 'SEED_INCIDENT_POD', incident: 'crashloop' })
         announce('CrashLoopBackOff seeded. Run `kubectl logs <pod> --previous` in Terminal, then patch CONFIG_MODE.')
         break
       case 'imagepull':
-        dispatchCluster({
-          type: 'SEED_INCIDENT_POD',
-          incident: 'imagepull',
-          imageTag: 'mayur/netflix-app:missing-tag',
-        })
         announce('ImagePullBackOff seeded with invalid image tag.')
         break
       case 'high-cpu':
-        dispatchMonitoring({ type: 'SET_SCENARIO', scenario: 'resource-pressure' })
-        dispatchMonitoring({
-          type: 'TICK_MONITORING',
-          clusterState: cluster,
-          metrics,
-          simTime: cluster.tick + 1,
-        })
         announce('Resource pressure scenario triggered in Monitoring.')
         break
-      case 'readiness-probe': {
-        const target = cluster.pods.find((p) => p.ready) ?? cluster.pods[0]
-        if (target) {
-          dispatchCluster({
-            type: 'FAIL_POD_READINESS',
-            podIdOrName: target.id,
-            failed: true,
-          })
-          announce(`Failed readiness probe on ${target.name}.`)
-        }
+      case 'readiness-probe':
+        announce('Failed readiness probe on active pod.')
         break
-      }
       case 'db-connectivity':
-        updateDbConnectivityIncident({
-          routePrivateToIsolated: true,
-          sourceSg: 'sg-stale-bastion',
-          allowedPort: null,
-        })
         announce('DB connectivity incident started (timeout on stale SG rule).')
         break
       case 'failed-deploy':
-        dispatchCluster({
-          type: 'START_ROLLOUT',
-          version: 'v2',
-          maxSurge: cluster.maxSurge,
-          maxUnavailable: cluster.maxUnavailable,
-          failReadiness: true,
-        })
-        dispatchCluster({ type: 'TICK' })
-        dispatchCluster({ type: 'TICK' })
         announce('Started failing v2 deployment rollout.')
         break
     }
   }
 
-  const markCorrectiveAction = (id: IncidentId) => {
-    setAttempts((prev) => {
-      const cur = prev[id]
-      if (!cur.observedFailure) {
-        return prev
-      }
-      return {
-        ...prev,
-        [id]: {
-          ...cur,
-          phase: 'recovering',
-          correctiveActionTaken: true,
-        },
-      }
-    })
-  }
-
   const resetIncidentAttempt = (id: IncidentId) => {
-    setAttempts((prev) => ({
-      ...prev,
-      [id]: { ...DEFAULT_ATTEMPT },
-    }))
-    if (id === 'db-connectivity') {
-      updateDbConnectivityIncident({
-        routePrivateToIsolated: true,
-        sourceSg: 'sg-stale-bastion',
-        allowedPort: null,
-      })
-    }
+    resetSharedIncidentAttempt(id)
     announce(`${INCIDENT_SCENARIOS.find((s) => s.id === id)?.title ?? 'Incident'} attempt reset to Not started.`)
   }
 
@@ -482,7 +257,9 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
             </h2>
             <p className="font-sans text-[13px] text-[var(--lab-text-secondary)]">
               Start an incident to observe the failure, apply the right remediation, and earn
-              verified recovery. A healthy default cluster never grants success.
+              verified recovery. A healthy default cluster never grants success. Attempts persist
+              across in-lab tool navigation during this session (hard page reload resets transient
+              attempts while keeping saved challenge progress).
             </p>
           </div>
           <span className="font-mono text-[11.5px] tabular-nums text-[var(--lab-text-muted)]">
@@ -576,20 +353,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                       value={dbConnectivityIncident.sourceSg ?? ''}
                       onChange={(e) => {
                         const val = (e.target.value || null) as DbConnectivityIncidentState['sourceSg']
-                        if (attempts['db-connectivity'].phase === 'not-started') {
-                          setAttempts((prev) => ({
-                            ...prev,
-                            'db-connectivity': {
-                              phase: 'active',
-                              observedFailure: true,
-                              correctiveActionTaken: val === 'sg-app-tier',
-                              startedAtTick: cluster.tick,
-                              resolvedAtTick: null,
-                            },
-                          }))
-                        } else if (val === 'sg-app-tier') {
-                          markCorrectiveAction('db-connectivity')
-                        }
                         updateDbConnectivityIncident({ sourceSg: val })
                       }}
                       className="min-h-[44px] w-full rounded border border-[var(--lab-border)] bg-[var(--lab-raised)] px-2 font-mono text-[12px] text-[var(--lab-text)]"
@@ -607,9 +370,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                       value={dbConnectivityIncident.allowedPort ?? ''}
                       onChange={(e) => {
                         const port = e.target.value ? Number(e.target.value) : null
-                        if (port === 3306 && attempts['db-connectivity'].observedFailure) {
-                          markCorrectiveAction('db-connectivity')
-                        }
                         updateDbConnectivityIncident({ allowedPort: port })
                       }}
                       className="min-h-[44px] w-full rounded border border-[var(--lab-border)] bg-[var(--lab-raised)] px-2 font-mono text-[12px] text-[var(--lab-text)]"
@@ -667,7 +427,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                     <button
                       type="button"
                       onClick={() => {
-                        markCorrectiveAction('crashloop')
                         dispatchCluster({
                           type: 'PATCH_POD_CONFIG',
                           envVars: { CONFIG_MODE: 'production' },
@@ -683,7 +442,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                     <button
                       type="button"
                       onClick={() => {
-                        markCorrectiveAction('imagepull')
                         dispatchCluster({
                           type: 'SET_DEPLOYMENT_IMAGE',
                           imageTag: 'mayur/netflix-app:v2',
@@ -700,7 +458,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                     <button
                       type="button"
                       onClick={() => {
-                        markCorrectiveAction('high-cpu')
                         dispatchMonitoring({ type: 'SET_SCENARIO', scenario: 'normal' })
                         dispatchMonitoring({
                           type: 'TICK_MONITORING',
@@ -719,7 +476,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                     <button
                       type="button"
                       onClick={() => {
-                        markCorrectiveAction('readiness-probe')
                         for (const p of cluster.pods) {
                           if (p.readinessFailed) {
                             dispatchCluster({
@@ -740,7 +496,6 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
                     <button
                       type="button"
                       onClick={() => {
-                        markCorrectiveAction('failed-deploy')
                         dispatchCluster({ type: 'ROLLBACK' })
                       }}
                       className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--lab-healthy)]/60 bg-[var(--lab-raised)] px-3 font-mono text-[11.5px] text-[var(--lab-healthy)]"
@@ -783,12 +538,7 @@ export function IncidentTimelinePanel({ onOpenTool }: IncidentTimelinePanelProps
             {shownHintCount < activeIncident.hints.length ? (
               <button
                 type="button"
-                onClick={() =>
-                  setHintsShown((prev) => ({
-                    ...prev,
-                    [activeIncident.id]: (prev[activeIncident.id] ?? 0) + 1,
-                  }))
-                }
+                onClick={() => revealIncidentHint(activeIncident.id)}
                 className="inline-flex min-h-[38px] items-center gap-1 rounded border border-[var(--lab-border)] bg-[var(--lab-surface)] px-3 font-mono text-[11.5px] text-[var(--lab-warning)]"
               >
                 <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />

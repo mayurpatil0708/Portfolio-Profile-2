@@ -265,13 +265,20 @@ export interface TechConstellationProps {
   reducedMotion: boolean
 }
 
+export interface OtherCertsExpandRequest {
+  seq: number
+  focus: boolean
+}
+
 export interface CredentialsShowcaseProps {
   reducedMotion: boolean
+  otherCertsExpandRequest?: OtherCertsExpandRequest | null
 }
 
 export interface AboutSectionProps {
   onOpenProject: OpenCaseStudyFn
   reducedMotion: boolean
+  otherCertsExpandRequest?: OtherCertsExpandRequest | null
 }
 
 export interface ContactFooterProps {

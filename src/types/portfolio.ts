@@ -5,10 +5,33 @@ export type ResolvedTheme = 'dark' | 'light'
 export type AwsSectionMode = 'request' | 'infra' | 'simulate'
 export type CloudLayerId = 'ingress' | 'compute' | 'storage'
 export type CameraPresetId = 'isometric' | 'top' | 'front' | 'side'
+export type LabView =
+  | 'home'
+  | 'kubernetes'
+  | 'terminal'
+  | 'pipeline'
+  | 'monitoring'
+  | 'aws-cost'
+  | 'architecture'
+  | 'challenges'
+  | 'technology'
+
+export type LabToolId = Exclude<LabView, 'home'>
+
+export type LabActionType =
+  | 'start-k8s-tour'
+  | 'simulate-pod-recovery'
+  | 'simulate-rolling-update'
+  | 'reset-k8s'
+  | 'explore-linux-commands'
+  | 'run-pipeline'
+  | 'start-journey'
+  | 'open-incident-monitoring'
 
 export type RouteState =
   | { kind: 'home' }
   | { kind: 'aws-sheet' }
+  | { kind: 'lab'; view: LabView; invalidPath?: string }
   | {
       kind: 'case-study'
       slug: string
@@ -99,6 +122,8 @@ export type OpenCaseStudyFn = (slug: string, options?: OpenCaseStudyOptions) => 
 
 export interface NavbarProps {
   onNavigateHome: (sectionHash?: string) => void
+  onOpenLab?: (view?: LabView) => void
+  activeRouteKind?: RouteState['kind']
   themePreference: ThemePreference
   resolvedTheme: ResolvedTheme
   onSetTheme: (pref: ThemePreference) => void
@@ -112,11 +137,95 @@ export interface CommandPaletteProps {
   onNavigateHome: (sectionHash?: string) => void
   onOpenCaseStudy: OpenCaseStudyFn
   onOpenAwsSheet: () => void
+  onOpenLab?: (view?: LabView, action?: LabActionType) => void
+  activeLabView?: LabView
   themePreference: ThemePreference
   onSetTheme: (pref: ThemePreference) => void
   email: string
   githubUrl: string
   linkedinUrl: string
+}
+
+export interface LabPreviewProps {
+  onOpenLab: (view?: LabView, action?: LabActionType) => void
+  reducedMotion: boolean
+}
+
+export interface LabLiveSummary {
+  activeVersion: 'v1' | 'v2' | 'v3'
+  readyReplicas: number
+  desiredReplicas: number
+  rolloutStatus: string
+  latestPipelineStatus: string
+  latestPipelineRelease?: string
+  activeAlerts: number
+  completedChallenges: number
+  totalChallenges: number
+}
+
+export interface LabNavigationProps {
+  activeView: LabView
+  onSelectView: (view: LabView) => void
+  onBackHome: () => void
+  favorites?: LabToolId[]
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+}
+
+export interface LabLayoutProps {
+  activeView: LabView
+  title: string
+  subtitle: string
+  contextSummary?: string
+  onSelectView: (view: LabView, action?: LabActionType) => void
+  onBackHome: () => void
+  onOpenCommandPalette?: () => void
+  onToggleTheme?: () => void
+  resolvedTheme?: ResolvedTheme
+  onToggleMotion?: () => void
+  reducedMotion?: boolean
+  onResetTool?: () => void
+  resetLabel?: string
+  relatedView?: LabToolId
+  relatedLabel?: string
+  focusMode?: boolean
+  onToggleFocusMode?: () => void
+  headerBanner?: import('react').ReactNode
+  children: import('react').ReactNode
+}
+
+export interface LabHomeProps {
+  onOpenView: (view: LabView, action?: LabActionType) => void
+  onBackHome: () => void
+  reducedMotion: boolean
+  liveSummary?: LabLiveSummary
+  lastOpenedTool?: LabToolId | null
+  lastToolActivity?: Record<string, string>
+  recentTools?: LabToolId[]
+  favorites?: LabToolId[]
+  onToggleFavorite?: (toolId: LabToolId) => void
+  onResetSharedLab?: () => void
+  onStartJourney?: (mode: 'recruiter' | 'engineer') => void
+  journeyActive?: boolean
+  journeyStep?: number
+  onResumeJourney?: () => void
+}
+
+export interface LabRouteShellProps {
+  view: LabView
+  invalidPath?: string
+  pendingAction?: LabActionType
+  onConsumePendingAction?: () => void
+  onSelectView: (view: LabView, action?: LabActionType) => void
+  onBackHome: () => void
+  onNavigateHome: (sectionHash?: string) => void
+  onOpenCaseStudy: OpenCaseStudyFn
+  onSetTheme: (pref: ThemePreference) => void
+  onCycleTheme?: () => void
+  resolvedTheme?: ResolvedTheme
+  onSetMotionMode: (mode: 'system' | 'full' | 'reduced') => void
+  onOpenCommandPalette?: () => void
+  reducedMotion: boolean
 }
 
 export interface SignalSpineProps {

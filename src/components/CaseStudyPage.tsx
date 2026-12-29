@@ -1,22 +1,89 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Boxes,
   ChevronDown,
   Compass,
+  DollarSign,
   Download,
   FileCode2,
+  GitBranch,
+  Layers,
   Printer,
 } from 'lucide-react'
 import { getNodeEvidence } from '../data/evidence'
 import { getOtherProject } from '../data/projects'
-import type { CaseStudyPageProps } from '../types/portfolio'
+import type { CaseStudyPageProps, LabView } from '../types/portfolio'
 import { GuidedTourBar } from './GuidedTourBar'
 import { InlineProse } from './InlineProse'
 import { ShareControl } from './ShareControl'
 import { ProjectDiagram } from './diagrams/ProjectDiagram'
+
+interface ContextualLabLink {
+  view: LabView
+  label: string
+  detail: string
+  Icon: typeof GitBranch
+}
+
+const CONTEXTUAL_LAB_LINKS: Record<string, readonly ContextualLabLink[]> = {
+  'devsecops-on-eks': [
+    {
+      view: 'pipeline',
+      label: 'Explore Pipeline Simulator',
+      detail: 'Run the 10-stage release graph & fix a failed gate',
+      Icon: GitBranch,
+    },
+    {
+      view: 'kubernetes',
+      label: 'Open Kubernetes Playground',
+      detail: 'Scale replicas, roll updates, and inspect YAML',
+      Icon: Boxes,
+    },
+    {
+      view: 'monitoring',
+      label: 'Observe Monitoring',
+      detail: 'Watch CPU, latency, and alert recovery workflows',
+      Icon: Activity,
+    },
+  ],
+  'three-tier-aws': [
+    {
+      view: 'architecture',
+      label: 'Compare Architectures',
+      detail: 'Test failure paths across 6 AWS topologies',
+      Icon: Layers,
+    },
+    {
+      view: 'aws-cost',
+      label: 'Estimate AWS Cost',
+      detail: 'Model illustrative monthly spend & formulas',
+      Icon: DollarSign,
+    },
+    {
+      view: 'monitoring',
+      label: 'Explore Monitoring',
+      detail: 'Inspect simulated traffic spikes and alerts',
+      Icon: Activity,
+    },
+  ],
+}
+
+function navigateToLab(e: React.MouseEvent<HTMLAnchorElement>, view: LabView) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+  const ev = new CustomEvent('portfolio-navigate-lab', {
+    detail: view,
+    cancelable: true,
+  })
+  const handled = !window.dispatchEvent(ev)
+  if (handled) {
+    e.preventDefault()
+  }
+}
 
 export function CaseStudyPage({
   project,
@@ -132,12 +199,13 @@ export function CaseStudyPage({
   }, [onChangeTourStep])
 
   const featuredEvidence = getNodeEvidence(project.slug, project.brief.proofNode)
+  const labLinks = CONTEXTUAL_LAB_LINKS[project.slug] ?? []
 
   return (
-    <main className="min-h-screen bg-[var(--bg-primary)] pb-20 pt-6 text-[var(--text-primary)] md:pt-9">
+    <main className="min-h-screen bg-[var(--bg-primary)] pb-14 pt-5 text-[var(--text-primary)] md:pt-7">
       <div className="atlas-container">
-        {/* Top Utility Navigation */}
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+        {/* Top Utility Navigation (single canonical home for Tour + Share + Repo) */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
           <a
             href="/#work"
             onClick={(e) => {
@@ -194,50 +262,23 @@ export function CaseStudyPage({
           initial={reducedMotion ? false : { opacity: 0.9, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-8"
+          className="mb-6"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <div>
-              <p className="mb-2 font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--accent-signal)]">
-                {project.category}
-              </p>
-              <h1
-                ref={headingRef}
-                tabIndex={-1}
-                className="font-display font-bold tracking-[-0.03em] text-[var(--text-primary)] focus:outline-none"
-                style={{ fontSize: 'clamp(2.35rem, 5.2vw, 4.4rem)', lineHeight: 0.95 }}
-              >
-                {project.title}
-              </h1>
-            </div>
-
-            {project.slug === 'three-tier-aws' && (
-              <div className="flex flex-wrap items-center gap-3">
-                <a
-                  href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-                  download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal)]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Architecture PDF
-                </a>
-                <a
-                  href="/work/three-tier-aws/sheet"
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                    e.preventDefault()
-                    onOpenSheetView()
-                  }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13.5px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
-                >
-                  <Printer className="h-4 w-4" aria-hidden="true" />
-                  Print sheet
-                </a>
-              </div>
-            )}
+          <div>
+            <p className="mb-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--accent-signal)]">
+              {project.category}
+            </p>
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="font-display font-bold tracking-[-0.03em] text-[var(--text-primary)] focus:outline-none"
+              style={{ fontSize: 'clamp(2.2rem, 5vw, 4.1rem)', lineHeight: 0.95 }}
+            >
+              {project.title}
+            </h1>
           </div>
 
-          <p className="mt-4 max-w-[72ch] font-sans text-[16px] leading-[1.6] text-[var(--text-secondary)]">
+          <p className="mt-3 max-w-[68ch] font-sans text-[16px] leading-[1.58] text-[var(--text-secondary)]">
             {project.leadSentence}
           </p>
 
@@ -303,7 +344,7 @@ export function CaseStudyPage({
         {/* B & C. Main Engineering Drawing, Controls, Failure Simulation, 3D Model & Evidence */}
         <section
           ref={diagramRef}
-          className="mb-12 border-b border-[var(--border-hairline)] pb-10"
+          className="mb-9 border-b border-[var(--border-hairline)] pb-8"
           aria-label={`${project.title} system drawing`}
         >
           <ProjectDiagram
@@ -316,14 +357,14 @@ export function CaseStudyPage({
             onAwsModeChange={onChangeAwsMode}
             showEvidenceInspector={true}
             initialEvidenceOpen={openEvidenceSignal > 0}
-            showSheetDownload={project.slug === 'three-tier-aws'}
+            showSheetDownload={false}
             onOpenSheetView={onOpenSheetView}
           />
         </section>
 
         {/* D. Balanced 12-Column Editorial Layout (lg:col-span-7 Prose/Evidence + lg:col-span-5 Contextual Rail) */}
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-10 lg:col-span-7">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="space-y-8 lg:col-span-7">
             {/* Engineering Note */}
             <section
               ref={noteRef}
@@ -532,38 +573,85 @@ export function CaseStudyPage({
               </ul>
             </div>
 
-            {/* Guided Tour & Printable Deliverables Rail Card */}
-            <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-              <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                Interactive Walkthrough &amp; Share
+            {/* Contextual Engineering Lab Links & Unique Deliverable Actions */}
+            {labLinks.length > 0 && (
+              <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--accent-signal)]">
+                  Explore in Engineering Lab
+                </div>
+                <p className="mt-1.5 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                  Try browser-local simulations directly related to this architecture.
+                </p>
+                <div className="mt-3.5 space-y-2">
+                  {labLinks.map(({ view, label, detail, Icon }) => (
+                    <a
+                      key={view}
+                      href={`/lab/${view}`}
+                      onClick={(e) => navigateToLab(e, view)}
+                      className="group flex min-h-[48px] items-center justify-between gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2.5 transition-colors hover:border-[var(--accent-signal)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Icon
+                          className="h-4 w-4 shrink-0 text-[var(--accent-signal)]"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-sans text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-signal-ink)]">
+                            {label}
+                          </span>
+                          <span className="block truncate font-sans text-[12px] text-[var(--text-secondary)]">
+                            {detail}
+                          </span>
+                        </span>
+                      </span>
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-signal)]"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  ))}
+                </div>
               </div>
-              <p className="mt-2 font-sans text-[14px] leading-[1.55] text-[var(--text-secondary)]">
-                Step through all 7 architectural stations with synchronized diagram focus and code evidence, or share a link to your current view.
-              </p>
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleStartTour}
-                  className="inline-flex min-h-[44px] items-center gap-2 bg-[var(--accent-signal)] px-4 font-sans text-[13.5px] font-semibold text-[var(--accent-on-signal)] transition-opacity duration-150 hover:opacity-90"
-                >
-                  <Compass className="h-4 w-4" aria-hidden="true" />
-                  {validTourStep ? 'Restart guided tour' : 'Take a guided tour'}
-                </button>
-                <ShareControl
-                  projectSlug={project.slug}
-                  projectTitle={project.title}
-                  selectedNode={selectedNode}
-                  awsMode={project.slug === 'three-tier-aws' ? initialAwsMode : undefined}
-                  tourStep={validTourStep}
-                  showArchitecturePdfOption={project.slug === 'three-tier-aws'}
-                />
+            )}
+
+            {/* Printable Architecture Sheet (single canonical location for AWS sheet PDF & print) */}
+            {project.slug === 'three-tier-aws' && (
+              <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                  Architecture Sheet
+                </div>
+                <p className="mt-1.5 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                  Export the normalized one-page A4 landscape diagram for offline review or printing.
+                </p>
+                <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                  <a
+                    href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
+                    download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[var(--text-primary)] px-4 font-sans text-[13.5px] font-medium text-[var(--bg-primary)] transition-colors hover:bg-[var(--accent-signal)] hover:text-[var(--accent-on-signal)]"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Architecture PDF
+                  </a>
+                  <a
+                    href="/work/three-tier-aws/sheet"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                      e.preventDefault()
+                      onOpenSheetView()
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
+                  >
+                    <Printer className="h-4 w-4" aria-hidden="true" />
+                    Print sheet
+                  </a>
+                </div>
               </div>
-            </div>
+            )}
           </aside>
         </div>
 
-        {/* E. Next Project, Contact & Architecture Sheet Download Actions (Full Width) */}
-        <section className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-10">
+        {/* E. Next Project & Contact (no duplicate sheet downloads) */}
+        <section className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-8">
           <a
             href={`/work/${otherProject.slug}`}
             onClick={(e) => {
@@ -587,44 +675,17 @@ export function CaseStudyPage({
             />
           </a>
 
-          <div className="flex flex-wrap items-center gap-5">
-            {project.slug === 'three-tier-aws' && (
-              <>
-                <a
-                  href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-                  download="Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[14.5px] font-medium text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-signal)]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Download architecture sheet
-                </a>
-                <a
-                  href="/work/three-tier-aws/sheet"
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                    e.preventDefault()
-                    onOpenSheetView()
-                  }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[14.5px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--text-primary)]"
-                >
-                  <Printer className="h-4 w-4" aria-hidden="true" />
-                  Print-friendly sheet
-                </a>
-              </>
-            )}
-
-            <a
-              href="/#contact"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                e.preventDefault()
-                onGoContact()
-              }}
-              className="inline-flex min-h-[44px] items-center font-sans text-[15px] text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-signal)] hover:decoration-[var(--accent-signal)]"
-            >
-              Get in touch with Mayur →
-            </a>
-          </div>
+          <a
+            href="/#contact"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+              e.preventDefault()
+              onGoContact()
+            }}
+            className="inline-flex min-h-[44px] items-center font-sans text-[15px] text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-signal)] hover:decoration-[var(--accent-signal)]"
+          >
+            Get in touch with Mayur →
+          </a>
         </section>
       </div>
     </main>

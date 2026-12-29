@@ -86,8 +86,114 @@ export function AwsArchitectureSheet({ onBackToCaseStudy }: AwsArchitectureSheet
           </div>
         </header>
 
-        {/* Main Static Vector Drawing (Normalized Topology) */}
-        <div className="my-2 flex-1">
+        {/* Dedicated Readable Mobile Flow Cards (<md, screen-only — zero pinch-zoom needed) */}
+        <section
+          aria-label="Mobile readable architecture breakdown"
+          className="my-4 space-y-2.5 md:hidden print:hidden"
+        >
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#4B4C45]">
+            VPC · {AWS_TOPOLOGY_SPEC.vpcCidr} · 8 Subnets · 2 AZs
+          </p>
+
+          {[
+            {
+              step: '01',
+              title: 'Internet → Internet Gateway',
+              zone: 'Public edge',
+              detail: 'Entry point for inbound browser HTTP/HTTPS traffic.',
+              border: 'border-[#1A1B18]',
+              bg: 'bg-white',
+            },
+            {
+              step: '02',
+              title: 'External Application Load Balancer',
+              zone: `${getSubnet('A', 'public').cidr} · ${getSubnet('B', 'public').cidr}`,
+              detail: 'Public subnets with NAT GW-A and NAT GW-B for private outbound updates.',
+              border: 'border-[#1A1B18]',
+              bg: 'bg-[#F5F4F0]',
+            },
+            {
+              step: '03',
+              title: 'NGINX Web Tier (AZ-A & AZ-B)',
+              zone: `${getSubnet('A', 'web').cidr} · ${getSubnet('B', 'web').cidr}`,
+              detail: 'Private Auto Scaling EC2 instances (1–4) serving React SPA and proxying /api/ inward.',
+              border: 'border-dashed border-[#33577A]',
+              bg: 'bg-[#FAF9F6]',
+            },
+            {
+              step: '04',
+              title: 'Internal ALB (/api/*)',
+              zone: 'Private chained Security Group',
+              detail: 'Accepts traffic exclusively from the Web Tier Security Group.',
+              border: 'border-[#1A1B18]',
+              bg: 'bg-white',
+            },
+            {
+              step: '05',
+              title: 'Node.js App Tier (AZ-A & AZ-B)',
+              zone: `${getSubnet('A', 'app').cidr} · ${getSubnet('B', 'app').cidr}`,
+              detail: 'Private Express API workers on port :3200 resolving /nodeapp/db/* via SSM.',
+              border: 'border-dashed border-[#33577A]',
+              bg: 'bg-[#FAF9F6]',
+            },
+            {
+              step: '06',
+              title: 'Isolated Amazon RDS MySQL (:3306)',
+              zone: `${getSubnet('A', 'db').cidr} · ${getSubnet('B', 'db').cidr}`,
+              detail: 'No IGW or NAT Gateway route. Port 3306 allowed strictly from the App Tier SG.',
+              border: 'border-2 border-[#1A1B18]',
+              bg: 'bg-[#F5F4F0]',
+            },
+          ].map((item, idx, arr) => (
+            <div key={item.step} className="space-y-1.5">
+              <div className={`rounded border p-3 ${item.border} ${item.bg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#C43E22]">
+                    Stage {item.step}
+                  </span>
+                  <span className="font-mono text-[9.5px] text-[#33577A]">{item.zone}</span>
+                </div>
+                <h2 className="mt-1 font-sans text-[14px] font-semibold text-[#1A1B18]">
+                  {item.title}
+                </h2>
+                <p className="mt-0.5 font-sans text-[12px] leading-[1.45] text-[#4B4C45]">
+                  {item.detail}
+                </p>
+              </div>
+              {idx < arr.length - 1 && (
+                <div className="flex justify-center font-mono text-[12px] leading-none text-[#C43E22]" aria-hidden="true">
+                  ↓
+                </div>
+              )}
+            </div>
+          ))}
+
+          <div className="pt-2">
+            <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#33577A]">
+              Supporting Services
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {AWS_TOPOLOGY_SPEC.supportingServices.map((svc) => (
+                <div
+                  key={svc.name}
+                  className="rounded border border-[#D0CCC0] bg-[#FAF9F6] p-2.5"
+                >
+                  <p className="font-sans text-[12.5px] font-semibold text-[#1A1B18]">
+                    {svc.name}
+                  </p>
+                  <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-[#4B4C45]">
+                    {svc.lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Main Static Vector Drawing (Desktop & Print/PDF A4 Landscape untouched) */}
+        <div className="my-2 hidden flex-1 md:block print:block">
           <svg
             viewBox="0 0 960 470"
             className="h-auto max-h-[118mm] w-full select-text"

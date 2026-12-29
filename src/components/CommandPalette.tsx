@@ -1,28 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   ArrowUpRight,
+  Boxes,
   Compass,
   Copy,
+  DollarSign,
   Download,
   FileText,
   FolderGit2,
+  GitBranch,
   Github,
   Layers,
   Linkedin,
   Monitor,
   Moon,
+  Network,
   Search,
   ShieldAlert,
   Sun,
   Terminal,
+  Trophy,
   X,
 } from 'lucide-react'
+import { TECH_SKILLS } from '../data/profile'
+import { LAB_TOOL_REGISTRY, type LabToolIconKey } from '../features/lab/shared/labRegistry'
 import type { CommandPaletteProps } from '../types/portfolio'
 
 const RECENT_STORAGE_KEY = 'portfolio-recent-commands'
 const MAX_RECENT = 4
 
-type ActionGroup = 'Sections' | 'Case Studies & Tools' | 'Theme' | 'Quick Links'
+type ActionGroup =
+  | 'Current Tool'
+  | 'Engineering Lab'
+  | 'Guided Journeys'
+  | 'Sections'
+  | 'Case Studies & Tools'
+  | 'Technical Skills'
+  | 'Theme'
+  | 'Quick Links'
 
 interface PaletteCommand {
   id: string
@@ -32,7 +48,31 @@ interface PaletteCommand {
   keywords: string[]
   icon: typeof Search
   shortcutHint?: string
+  destructive?: boolean
+  confirmMessage?: string
+  searchOnly?: boolean
   run: () => void
+}
+
+function getToolLucideIcon(key: LabToolIconKey): typeof Search {
+  switch (key) {
+    case 'git-branch':
+      return GitBranch
+    case 'boxes':
+      return Boxes
+    case 'terminal':
+      return Terminal
+    case 'activity':
+      return Activity
+    case 'layers':
+      return Layers
+    case 'dollar-sign':
+      return DollarSign
+    case 'trophy':
+      return Trophy
+    case 'network':
+      return Network
+  }
 }
 
 function readRecentIds(): string[] {
@@ -123,6 +163,8 @@ export function CommandPalette({
   onNavigateHome,
   onOpenCaseStudy,
   onOpenAwsSheet,
+  onOpenLab,
+  activeLabView,
   themePreference,
   onSetTheme,
   email,
@@ -133,6 +175,7 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0)
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentIds())
   const [statusMessage, setStatusMessage] = useState('')
+  const [confirmingCmd, setConfirmingCmd] = useState<PaletteCommand | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -223,6 +266,7 @@ export function CommandPalette({
     setQuery('')
     setActiveIndex(0)
     setStatusMessage('')
+    setConfirmingCmd(null)
     setRecentIds(readRecentIds())
 
     const previousOverflow = document.body.style.overflow
@@ -249,6 +293,186 @@ export function CommandPalette({
 
   const commands: PaletteCommand[] = useMemo(
     () => [
+      // 0. Current Tool contextual actions (when inside Engineering Lab)
+      ...(onOpenLab && activeLabView && activeLabView !== 'home'
+        ? ([
+            ...(activeLabView === 'kubernetes'
+              ? ([
+                  {
+                    id: 'ctx-k8s-tour',
+                    title: 'Start Kubernetes guided tour',
+                    subtitle: 'Walk through scheduling, readiness, rolling updates & self-healing',
+                    group: 'Current Tool',
+                    keywords: ['tour', 'guided', 'k8s', 'walkthrough'],
+                    icon: Compass,
+                    run: () => onOpenLab('kubernetes', 'start-k8s-tour'),
+                  },
+                  {
+                    id: 'ctx-k8s-recovery',
+                    title: 'Simulate pod recovery',
+                    subtitle: 'Delete a managed pod and watch ReplicaSet self-healing',
+                    group: 'Current Tool',
+                    keywords: ['pod', 'delete', 'recovery', 'self-healing', 'k8s'],
+                    icon: ShieldAlert,
+                    run: () => onOpenLab('kubernetes', 'simulate-pod-recovery'),
+                  },
+                  {
+                    id: 'ctx-k8s-rollout',
+                    title: 'Simulate rolling update',
+                    subtitle: 'Roll web-app forward with maxSurge / maxUnavailable controls',
+                    group: 'Current Tool',
+                    keywords: ['rolling', 'update', 'rollout', 'v2', 'deploy'],
+                    icon: Layers,
+                    run: () => onOpenLab('kubernetes', 'simulate-rolling-update'),
+                  },
+                  {
+                    id: 'ctx-k8s-reset',
+                    title: 'Reset Kubernetes simulation',
+                    subtitle: 'Restore mayur-lab back to 3 ready v1 replicas',
+                    group: 'Current Tool',
+                    keywords: ['reset', 'cluster', 'kubernetes', 'restore'],
+                    icon: ShieldAlert,
+                    destructive: true,
+                    confirmMessage:
+                      'Reset mayur-lab cluster back to 3 ready v1 replicas? This clears current pods and cluster events.',
+                    run: () => onOpenLab('kubernetes', 'reset-k8s'),
+                  },
+                ] satisfies PaletteCommand[])
+              : []),
+            ...(activeLabView === 'pipeline'
+              ? ([
+                  {
+                    id: 'ctx-pipeline-run',
+                    title: 'Run CI/CD Pipeline',
+                    subtitle: 'Execute the current 10-stage simulated delivery scenario',
+                    group: 'Current Tool',
+                    keywords: ['run', 'pipeline', 'start', 'cicd', 'build'],
+                    icon: GitBranch,
+                    run: () => onOpenLab('pipeline', 'run-pipeline'),
+                  },
+                ] satisfies PaletteCommand[])
+              : []),
+            ...(activeLabView === 'terminal'
+              ? ([
+                  {
+                    id: 'ctx-linux-help',
+                    title: 'Explore Linux commands',
+                    subtitle: 'Open terminal command reference & guided exercises',
+                    group: 'Current Tool',
+                    keywords: ['commands', 'linux', 'help', 'reference', 'man'],
+                    icon: Terminal,
+                    run: () => onOpenLab('terminal', 'explore-linux-commands'),
+                  },
+                ] satisfies PaletteCommand[])
+              : []),
+            {
+              id: 'ctx-return-lab',
+              title: 'Back to Engineering Lab overview',
+              subtitle: 'Open the Lab hub without clearing your active tool (/lab)',
+              group: 'Current Tool',
+              keywords: ['lab', 'overview', 'hub', 'back'],
+              icon: Compass,
+              run: () => onOpenLab('home'),
+            },
+          ] satisfies PaletteCommand[])
+        : []),
+
+      // 1. Engineering Lab (driven directly from centralized LAB_TOOL_REGISTRY)
+      ...(onOpenLab
+        ? ([
+            {
+              id: 'lab-home',
+              title: 'Open Engineering Lab',
+              subtitle: 'Unified hub for all 8 interactive simulations & tools (/lab)',
+              group: 'Engineering Lab',
+              keywords: ['lab', 'engineering', 'playground', 'sandbox', 'simulation', 'hub'],
+              icon: Compass,
+              shortcutHint: activeLabView === 'home' ? 'Active' : undefined,
+              run: () => onOpenLab('home'),
+            },
+            ...LAB_TOOL_REGISTRY.map(
+              (tool): PaletteCommand => ({
+                id: `lab-tool-${tool.id}`,
+                title: tool.name,
+                subtitle: `${tool.description.slice(0, 88)} (${tool.route})`,
+                group: 'Engineering Lab',
+                keywords: [...tool.keywords, tool.shortName.toLowerCase(), tool.category, 'lab'],
+                icon: getToolLucideIcon(tool.iconKey),
+                shortcutHint: activeLabView === tool.id ? 'Active' : undefined,
+                run: () => onOpenLab(tool.id),
+              }),
+            ),
+            {
+              id: 'lab-k8s-reset',
+              title: 'Reset Kubernetes simulation',
+              subtitle: 'Restore mayur-lab back to 3 ready v1 replicas',
+              group: 'Engineering Lab',
+              keywords: ['reset', 'cluster', 'kubernetes', 'restore', 'k8s'],
+              icon: ShieldAlert,
+              destructive: true,
+              searchOnly: true,
+              confirmMessage:
+                'Reset mayur-lab cluster back to 3 ready v1 replicas? This clears current pods and cluster events.',
+              run: () => onOpenLab('kubernetes', 'reset-k8s'),
+            },
+            {
+              id: 'lab-return-portfolio',
+              title: 'Return to portfolio',
+              subtitle: 'Go back to Mayur Patil portfolio homepage (/)',
+              group: 'Engineering Lab',
+              keywords: ['return', 'portfolio', 'home', 'exit', 'back'],
+              icon: Compass,
+              run: () => onNavigateHome('#top'),
+            },
+          ] satisfies PaletteCommand[])
+        : []),
+
+      // 2. Guided Journeys
+      ...(onOpenLab
+        ? ([
+            {
+              id: 'journey-commit-to-recovery',
+              title: 'Start Journey: From Commit to Recovery',
+              subtitle: '9-scene walkthrough across Pipeline, Kubernetes, Monitoring & Terminal',
+              group: 'Guided Journeys',
+              keywords: ['journey', 'guided', 'commit', 'recovery', 'walkthrough', 'tour', 'deployment'],
+              icon: Compass,
+              run: () => onOpenLab('pipeline', 'start-journey'),
+            },
+            {
+              id: 'lab-k8s-tour',
+              title: 'Start Kubernetes guided tour',
+              subtitle: 'Walk through scheduling, readiness, rolling updates & self-healing',
+              group: 'Guided Journeys',
+              keywords: ['kubernetes', 'tour', 'guided', 'k8s', 'walkthrough'],
+              icon: Boxes,
+              run: () => onOpenLab('kubernetes', 'start-k8s-tour'),
+            },
+          ] satisfies PaletteCommand[])
+        : []),
+
+      // 3. Verified Technical Skills (search-only so default list stays crisp)
+      ...TECH_SKILLS.map(
+        (skill): PaletteCommand => ({
+          id: `skill-${skill.id}`,
+          title: `Skill: ${skill.label}`,
+          subtitle: `${skill.sourceLabel} · ${skill.targetProjectSlug ? `Case study evidence` : 'Explore in Technology Explorer'}`,
+          group: 'Technical Skills',
+          keywords: [skill.label.toLowerCase(), skill.categoryId, skill.sourceLabel.toLowerCase(), 'skill', 'tech'],
+          icon: Network,
+          searchOnly: true,
+          run: () => {
+            if (skill.targetProjectSlug) {
+              onOpenCaseStudy(skill.targetProjectSlug, { node: skill.targetNode })
+            } else if (onOpenLab) {
+              onOpenLab('technology')
+            } else {
+              onNavigateHome('#constellation')
+            }
+          },
+        }),
+      ),
+
       // 1. Sections
       {
         id: 'sec-top',
@@ -477,6 +701,8 @@ export function CommandPalette({
       onNavigateHome,
       onOpenAwsSheet,
       onOpenCaseStudy,
+      onOpenLab,
+      activeLabView,
       onSetTheme,
       themePreference,
       triggerDownloadPdf,
@@ -507,6 +733,9 @@ export function CommandPalette({
       }
 
       const groupOrder: ActionGroup[] = [
+        'Current Tool',
+        'Engineering Lab',
+        'Guided Journeys',
         'Sections',
         'Case Studies & Tools',
         'Theme',
@@ -515,7 +744,7 @@ export function CommandPalette({
 
       for (const groupName of groupOrder) {
         const items = commands
-          .filter((c) => c.group === groupName)
+          .filter((c) => c.group === groupName && !c.searchOnly)
           .map((cmd) => ({ ...cmd, entryKey: cmd.id }))
         if (items.length > 0) {
           grouped.push({ label: groupName, items })
@@ -575,7 +804,12 @@ export function CommandPalette({
   }, [activeEntry])
 
   const executeCommand = useCallback(
-    (cmd: PaletteCommand) => {
+    (cmd: PaletteCommand, confirmed = false) => {
+      if (cmd.destructive && !confirmed) {
+        setConfirmingCmd(cmd)
+        return
+      }
+      setConfirmingCmd(null)
       setRecentIds(writeRecentId(cmd.id))
       const keepsOpen = cmd.id === 'link-email'
       cmd.run()
@@ -593,9 +827,15 @@ export function CommandPalette({
   const handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault()
-      closeAndRestoreFocus()
+      if (confirmingCmd) {
+        setConfirmingCmd(null)
+      } else {
+        closeAndRestoreFocus()
+      }
       return
     }
+
+    if (confirmingCmd) return
 
     if (flatResults.length === 0) return
 
@@ -663,6 +903,34 @@ export function CommandPalette({
             <span className="hidden sm:inline">ESC</span>
           </button>
         </div>
+
+        {/* Inline Confirmation Prompt for Destructive Reset Commands */}
+        {confirmingCmd ? (
+          <div className="border-b border-[var(--border-hairline)] bg-[color-mix(in_srgb,var(--accent-signal)_10%,var(--bg-surface))] px-4 py-4">
+            <p className="font-sans text-[14px] font-medium text-[var(--text-primary)]">
+              Confirm action: {confirmingCmd.title}
+            </p>
+            <p className="mt-1 font-sans text-[13px] text-[var(--text-secondary)]">
+              {confirmingCmd.confirmMessage ?? 'This action cannot be undone.'}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => executeCommand(confirmingCmd, true)}
+                className="inline-flex min-h-[40px] items-center rounded-md bg-[var(--accent-signal)] px-3.5 font-sans text-[13px] font-semibold text-[var(--accent-on-signal)] transition-opacity hover:opacity-90"
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingCmd(null)}
+                className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 font-sans text-[13px] text-[var(--text-primary)] hover:border-[var(--accent-signal)]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Results Listbox */}
         <div

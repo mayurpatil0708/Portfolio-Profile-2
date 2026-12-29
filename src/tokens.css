@@ -20,6 +20,24 @@
   --code-string: #72D6A0;
   --code-number: #779FCC;
   --code-key: #E6C57A;
+
+  /* Engineering Lab Tokens (Dark) */
+  --lab-canvas: #090D13;
+  --lab-surface: #101620;
+  --lab-raised: #151E2B;
+  --lab-interactive: #1A2433;
+  --lab-border: #253244;
+  --lab-text: #EDF3FA;
+  --lab-text-secondary: #A4B3C5;
+  --lab-text-muted: #8B9BB0;
+  --lab-accent: #709CFF;
+  --lab-vermilion: #FF6542;
+  --lab-k8s-blue: #709CFF;
+  --lab-healthy: #46D6A1;
+  --lab-warning: #F3B95E;
+  --lab-failure: #FA7780;
+  --lab-v3: #B18CFF;
+  --lab-grid: rgba(255, 255, 255, 0.048);
 }
 
 :root[data-theme='light'] {
@@ -43,6 +61,24 @@
   --code-string: #1E7A4C;
   --code-number: #2D5885;
   --code-key: #7A5413;
+
+  /* Engineering Lab Tokens (Light) */
+  --lab-canvas: #F6F7F9;
+  --lab-surface: #FFFFFF;
+  --lab-raised: #EEF1F5;
+  --lab-interactive: #E5EAF1;
+  --lab-border: #DDE3EA;
+  --lab-text: #10151D;
+  --lab-text-secondary: #526071;
+  --lab-text-muted: #647184;
+  --lab-accent: #245EEA;
+  --lab-vermilion: #C83F20;
+  --lab-k8s-blue: #245EEA;
+  --lab-healthy: #087A55;
+  --lab-warning: #A06005;
+  --lab-failure: #C43C43;
+  --lab-v3: #6436C4;
+  --lab-grid: rgba(16, 21, 29, 0.055);
 }
 
 :root {

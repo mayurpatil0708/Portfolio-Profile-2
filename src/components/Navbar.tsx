@@ -7,6 +7,7 @@ import type { NavbarProps, ThemePreference } from '../types/portfolio'
 
 const NAV_ITEMS = [
   { label: 'Projects', href: '#work' },
+  { label: 'Lab', href: '/lab' },
   { label: 'About', href: '#about' },
   { label: 'Education', href: '#education' },
   { label: 'Contact', href: '#contact' },
@@ -24,6 +25,8 @@ const THEME_OPTIONS: Array<{
 
 export function Navbar({
   onNavigateHome,
+  onOpenLab,
+  activeRouteKind,
   themePreference,
   resolvedTheme,
   onSetTheme,
@@ -42,7 +45,11 @@ export function Navbar({
   useEffect(() => {
     const ids = ['work', 'about', 'education', 'contact']
     const updateActive = () => {
-      if (window.location.pathname.startsWith('/work/')) {
+      if (activeRouteKind === 'lab' || window.location.pathname.startsWith('/lab')) {
+        setActiveSection('/lab')
+        return
+      }
+      if (activeRouteKind === 'case-study' || window.location.pathname.startsWith('/work/')) {
         setActiveSection('#work')
         return
       }
@@ -76,7 +83,7 @@ export function Navbar({
       window.removeEventListener('resize', updateActive)
       window.removeEventListener('popstate', updateActive)
     }
-  }, [])
+  }, [activeRouteKind])
 
   useEffect(() => {
     const updateScroll = () => {
@@ -171,6 +178,10 @@ export function Navbar({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
     setMenuOpen(false)
+    if (href === '/lab' && onOpenLab) {
+      onOpenLab('home')
+      return
+    }
     onNavigateHome(href)
   }
 
@@ -222,7 +233,7 @@ export function Navbar({
                 return (
                   <a
                     key={item.href}
-                    href={`/${item.href}`}
+                    href={item.href.startsWith('/') ? item.href : `/${item.href}`}
                     aria-current={isActive ? 'location' : undefined}
                     onClick={(e) => handleLinkClick(e, item.href)}
                     className={`relative inline-flex min-h-[44px] items-center px-3 font-sans text-[14px] transition-colors duration-150 whitespace-nowrap ${
@@ -231,7 +242,7 @@ export function Navbar({
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {item.label}
+                    {item.href === '/lab' ? 'Engineering Lab' : item.label}
                     {isActive && (
                       <motion.span
                         layoutId="nav-active-indicator"
@@ -281,10 +292,11 @@ export function Navbar({
                 aria-label="Open command palette (Ctrl+K or Cmd+K)"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 font-sans text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--text-primary)]"
               >
-                <Command className="h-3.5 w-3.5 text-[var(--accent-signal-ink)]" aria-hidden="true" />
+                <Command className="h-3.5 w-3.5 shrink-0 text-[var(--accent-signal-ink)]" aria-hidden="true" />
                 <span className="hidden xl:inline">Search</span>
-                <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                  ⌘K / Ctrl+K
+                <kbd className="whitespace-nowrap rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <span className="xl:hidden">⌘K</span>
+                  <span className="hidden xl:inline">⌘K / Ctrl+K</span>
                 </kbd>
               </button>
             </div>
@@ -383,11 +395,11 @@ export function Navbar({
                 <a
                   key={item.href}
                   ref={idx === 0 ? firstMobileLinkRef : undefined}
-                  href={`/${item.href}`}
+                  href={item.href.startsWith('/') ? item.href : `/${item.href}`}
                   onClick={(e) => handleLinkClick(e, item.href)}
                   className="flex min-h-[52px] items-center justify-between border-b border-[var(--border-hairline)] font-display text-[22px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] transition-colors duration-150 hover:text-[var(--accent-signal-ink)]"
                 >
-                  <span>{item.label}</span>
+                  <span>{item.href === '/lab' ? 'Engineering Lab' : item.label}</span>
                   <span className="font-mono text-[14px] text-[var(--text-secondary)]" aria-hidden="true">
                     →
                   </span>

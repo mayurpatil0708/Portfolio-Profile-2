@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
-import { ArrowDown, ArrowRight, ArrowUpRight, Github } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { useEffect, type MouseEvent, type PointerEvent } from 'react'
+import { ArrowDown, ArrowRight, ArrowUpRight, FlaskConical, Github } from 'lucide-react'
+import { motion, useMotionValue, useSpring } from 'framer-motion'
 import { PORTRAIT_CONFIG, PROFILE } from '../data/profile'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { CoverSignalPreview } from './CoverSignalPreview'
@@ -20,7 +20,9 @@ const overridePortrait = Object.values(
 )[0]
 
 const PORTRAIT_SIZES =
-  '(max-width: 639px) 136px, (max-width: 767px) 146px, (max-width: 1023px) 186px, (max-width: 1279px) 228px, 244px'
+  '(max-width: 639px) 132px, (max-width: 767px) 136px, (max-width: 1023px) 186px, (max-width: 1279px) 224px, 240px'
+
+const FRAME_SPRING = { stiffness: 260, damping: 24, mass: 0.6 } as const
 
 export function HeroCover({
   playIntro,
@@ -30,25 +32,67 @@ export function HeroCover({
   onOpenCaseStudy,
 }: HeroCoverProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)')
+  const supportsFinePointer = useMediaQuery('(pointer: fine) and (min-width: 1024px)')
   const focalPoint = isDesktop
     ? PORTRAIT_CONFIG.desktopFocalPoint
     : PORTRAIT_CONFIG.mobileFocalPoint
 
   const shouldAnimate = playIntro && !reducedMotion
+  const allowFrameTilt = supportsFinePointer && !reducedMotion
 
-  // Ensure intro completion always fires cleanly at the end of the 0–1100ms sequence
+  const rawX = useMotionValue(0)
+  const rawY = useMotionValue(0)
+  const rawRotate = useMotionValue(0)
+  const frameX = useSpring(rawX, FRAME_SPRING)
+  const frameY = useSpring(rawY, FRAME_SPRING)
+  const frameRotate = useSpring(rawRotate, FRAME_SPRING)
+
+  // Ensure intro completion fires cleanly within the tightened 0–800ms sequence
   useEffect(() => {
     if (!shouldAnimate) return
     const timer = window.setTimeout(() => {
       onIntroComplete()
-    }, 1100)
+    }, 800)
     return () => window.clearTimeout(timer)
   }, [shouldAnimate, onIntroComplete])
 
-  const handleAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, hash: string) => {
+  const handleAnchorClick = (e: MouseEvent<HTMLAnchorElement>, hash: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
     onNavigateSection(hash)
+  }
+
+  const handleOpenLabClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    const ev = new CustomEvent('portfolio-navigate-lab', {
+      detail: 'home',
+      cancelable: true,
+    })
+    const handled = !window.dispatchEvent(ev)
+    if (handled) {
+      e.preventDefault()
+    } else {
+      // Fallback: jump smoothly to homepage Engineering Lab teaser if shell listener isn't mounted
+      e.preventDefault()
+      onNavigateSection('#engineering-lab')
+    }
+  }
+
+  const handlePortraitMove = (e: PointerEvent<HTMLElement>) => {
+    if (!allowFrameTilt || e.pointerType !== 'mouse') return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1
+    const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
+    rawX.set(Math.max(-4, Math.min(4, nx * 4)))
+    rawY.set(Math.max(-4, Math.min(4, ny * 4)))
+    rawRotate.set(Math.max(-1, Math.min(1, nx * 0.9)))
+  }
+
+  const resetPortraitTilt = () => {
+    rawX.set(0)
+    rawY.set(0)
+    rawRotate.set(0)
   }
 
   return (
@@ -64,7 +108,7 @@ export function HeroCover({
             <motion.div
               initial={shouldAnimate ? { opacity: 0.01, y: 10 } : false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className="col-start-1 row-start-1 min-w-0 md:col-auto md:row-auto"
             >
               <div className="flex flex-wrap items-center gap-2.5">
@@ -101,37 +145,46 @@ export function HeroCover({
             <motion.div
               initial={shouldAnimate ? { opacity: 0.01, y: 10 } : false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.44, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.36, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="col-span-2 row-start-2 md:col-auto md:row-auto md:mt-6"
             >
               <p className="max-w-[50ch] font-sans text-[16.5px] leading-[1.55] text-[var(--text-primary)]/90 md:text-[19px]">
                 {PROFILE.heroSummary}
               </p>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3.5 md:mt-6">
+              <div className="mt-5 flex flex-wrap items-center gap-3 md:mt-6">
                 <a
                   href="/#work"
                   onClick={(e) => handleAnchorClick(e, '#work')}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-md bg-[var(--accent-signal)] px-6 font-sans text-[15px] font-medium text-[var(--accent-on-signal)] transition-opacity duration-150 hover:opacity-90"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-md bg-[var(--accent-signal)] px-5 font-sans text-[15px] font-medium text-[var(--accent-on-signal)] transition-opacity duration-150 hover:opacity-90 sm:px-6"
                 >
                   Explore my work
                   <ArrowDown className="h-4 w-4" aria-hidden="true" />
                 </a>
 
                 <a
+                  href="/lab"
+                  onClick={handleOpenLabClick}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 font-sans text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
+                >
+                  <FlaskConical className="h-4 w-4 text-[var(--accent-signal-ink)]" aria-hidden="true" />
+                  Engineering Lab
+                </a>
+
+                <a
                   href="/#contact"
                   onClick={(e) => handleAnchorClick(e, '#contact')}
-                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 font-sans text-[15px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
+                  className="inline-flex min-h-[44px] items-center gap-1 px-2 font-sans text-[14.5px] font-medium text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--text-primary)] hover:decoration-[var(--accent-signal)]"
                 >
-                  Get in touch
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Contact
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
 
                 <a
                   href={PROFILE.githubUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 px-2.5 font-sans text-[15px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--text-primary)] hover:decoration-[var(--accent-signal)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 px-2 font-sans text-[14.5px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--text-primary)] hover:decoration-[var(--accent-signal)]"
                 >
                   <Github className="h-4 w-4" aria-hidden="true" />
                   GitHub
@@ -147,15 +200,24 @@ export function HeroCover({
             </motion.div>
           </div>
 
-          {/* Right Column: Compact Natural Portrait (harmonized matte frame, zero face overlays) */}
+          {/* Right Column: Compact Natural Portrait (restrained pointer tilt on desktop, zero face overlays) */}
           <div className="col-start-2 row-start-1 self-start justify-self-end md:col-span-4 md:col-start-auto md:row-start-auto md:self-auto md:justify-self-end lg:col-span-3">
             <motion.figure
               initial={shouldAnimate ? { opacity: 1, y: 8, scale: 0.985 } : false}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.44, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-              className="m-0 w-[136px] sm:w-[146px] md:w-[186px] lg:w-[228px] xl:w-[244px]"
+              transition={{ duration: 0.36, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              onPointerMove={handlePortraitMove}
+              onPointerLeave={resetPortraitTilt}
+              className="m-0 w-[132px] sm:w-[136px] md:w-[186px] lg:w-[224px] xl:w-[240px]"
             >
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] md:p-1.5">
+              <motion.div
+                style={
+                  allowFrameTilt
+                    ? { x: frameX, y: frameY, rotate: frameRotate }
+                    : undefined
+                }
+                className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 shadow-[0_14px_34px_rgba(0,0,0,0.16)] will-change-transform md:p-1.5"
+              >
                 <div className="aspect-[4/5] w-full overflow-hidden rounded-[4px] bg-[var(--bg-elevated)] ring-1 ring-[var(--border-hairline)]">
                   {overridePortrait ? (
                     <img
@@ -192,7 +254,7 @@ export function HeroCover({
                     </picture>
                   )}
                 </div>
-              </div>
+              </motion.div>
               <figcaption className="mt-2 hidden font-mono text-[11px] text-[var(--text-secondary)] lg:block">
                 {PORTRAIT_CONFIG.captionLocation}
               </figcaption>

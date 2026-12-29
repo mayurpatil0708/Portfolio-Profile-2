@@ -5,11 +5,13 @@ import { PROFILE } from './data/profile'
 import {
   hasPlayedHeroIntro,
   markHeroIntroPlayed,
-  usePrefersReducedMotion,
+  useMotionMode,
 } from './hooks/useMotionPreferences'
 import { useTheme } from './hooks/useTheme'
 import type {
   AwsSectionMode,
+  LabActionType,
+  LabView,
   OpenCaseStudyFn,
   OpenCaseStudyOptions,
   RouteState,
@@ -19,6 +21,7 @@ import { CommandPalette } from './components/CommandPalette'
 import { SignalSpine } from './components/SignalSpine'
 import { HeroCover } from './components/HeroCover'
 import { WorkIndex } from './components/WorkIndex'
+import { LabPreview } from './features/lab/LabPreview'
 import { TechConstellation } from './components/TechConstellation'
 import { AboutSection } from './components/AboutSection'
 import { ContactFooter } from './components/ContactFooter'
@@ -32,6 +35,18 @@ const LazyAwsArchitectureSheet = lazy(() =>
     default: m.AwsArchitectureSheet,
   })),
 )
+
+const LazyLabRouteShell = lazy(() =>
+  import('./features/lab/LabRouteShell').then((m) => ({
+    default: m.LabRouteShell,
+  })),
+)
+
+import {
+  getLabPageTitle,
+  getLabRoute,
+  parseLabView,
+} from './features/lab/shared/labRegistry'
 
 const SCROLL_STORAGE_KEY = 'atlas_work_return'
 
@@ -49,6 +64,10 @@ function parseTourStep(raw: string | null): number | undefined {
 
 function parseLocation(pathname: string, search: string): RouteState {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/lab' || clean.startsWith('/lab/')) {
+    const parsedLab = parseLabView(clean) ?? { view: 'home' as LabView, invalidPath: clean }
+    return { kind: 'lab', view: parsedLab.view, invalidPath: parsedLab.invalidPath }
+  }
   if (clean === '/work/three-tier-aws/sheet') {
     return { kind: 'aws-sheet' }
   }
@@ -61,6 +80,10 @@ function parseLocation(pathname: string, search: string): RouteState {
     return { kind: 'case-study', slug, node, mode, tourStep }
   }
   return { kind: 'home' }
+}
+
+function getLabPath(view: LabView): string {
+  return getLabRoute(view)
 }
 
 function buildCaseStudyUrl(
@@ -148,7 +171,7 @@ function RouteLoadingFallback({ label, lightPaper = false }: { label: string; li
 }
 
 export function App() {
-  const reducedMotion = usePrefersReducedMotion()
+  const { setMotionMode, reducedMotion } = useMotionMode()
   const { preference, resolvedTheme, setTheme, cycleTheme } = useTheme()
 
   const [route, setRoute] = useState<RouteState>(() =>
@@ -158,6 +181,7 @@ export function App() {
   routeRef.current = route
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [pendingLabAction, setPendingLabAction] = useState<LabActionType | undefined>(undefined)
 
   const [playIntro, setPlayIntro] = useState<boolean>(() => {
     const initial = parseLocation(window.location.pathname, window.location.search)
@@ -191,7 +215,11 @@ export function App() {
 
   // Update document title & mark intro played off-home
   useEffect(() => {
-    if (route.kind === 'aws-sheet') {
+    if (route.kind === 'lab') {
+      document.title = `${getLabPageTitle(route.view, route.invalidPath)} — ${PROFILE.name}`
+      markHeroIntroPlayed()
+      setPlayIntro(false)
+    } else if (route.kind === 'aws-sheet') {
       document.title = `Three-tier AWS Architecture Sheet — ${PROFILE.name}`
       markHeroIntroPlayed()
       setPlayIntro(false)
@@ -419,6 +447,41 @@ export function App() {
     setRoute(nextState)
   }, [])
 
+  const handleOpenLab = useCallback((view: LabView = 'home', action?: LabActionType) => {
+    markHeroIntroPlayed()
+    setPlayIntro(false)
+    const nextState: RouteState = { kind: 'lab', view }
+    const url = getLabPath(view)
+    if (action) {
+      setPendingLabAction(action)
+    } else {
+      setPendingLabAction(undefined)
+    }
+    if (window.location.pathname !== url) {
+      window.history.pushState(nextState, '', url)
+    }
+    routeRef.current = nextState
+    setRoute(nextState)
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [])
+
+  const handleConsumePendingLabAction = useCallback(() => {
+    setPendingLabAction(undefined)
+  }, [])
+
+  // Handle SPA navigation dispatched by HeroCover / CaseStudyPage Lab links
+  useEffect(() => {
+    const onNavigateLabEvent = (event: Event) => {
+      const custom = event as CustomEvent<LabView | undefined>
+      const rawView = custom.detail
+      const parsed = rawView ? parseLabView(getLabRoute(rawView)) : { view: 'home' as LabView }
+      event.preventDefault()
+      handleOpenLab(parsed?.view ?? 'home')
+    }
+    window.addEventListener('portfolio-navigate-lab', onNavigateLabEvent)
+    return () => window.removeEventListener('portfolio-navigate-lab', onNavigateLabEvent)
+  }, [handleOpenLab])
+
   const handleOpenAwsSheet = useCallback(() => {
     markHeroIntroPlayed()
     setPlayIntro(false)
@@ -512,6 +575,7 @@ export function App() {
           onNavigateHome={handleNavigateHome}
           onOpenCaseStudy={handleOpenCaseStudy}
           onOpenAwsSheet={handleOpenAwsSheet}
+          onOpenLab={handleOpenLab}
           themePreference={preference}
           onSetTheme={setTheme}
           email={PROFILE.email}
@@ -537,6 +601,8 @@ export function App() {
 
       <Navbar
         onNavigateHome={handleNavigateHome}
+        onOpenLab={handleOpenLab}
+        activeRouteKind={route.kind}
         themePreference={preference}
         resolvedTheme={resolvedTheme}
         onSetTheme={setTheme}
@@ -550,6 +616,8 @@ export function App() {
         onNavigateHome={handleNavigateHome}
         onOpenCaseStudy={handleOpenCaseStudy}
         onOpenAwsSheet={handleOpenAwsSheet}
+        onOpenLab={handleOpenLab}
+        activeLabView={route.kind === 'lab' ? route.view : undefined}
         themePreference={preference}
         onSetTheme={setTheme}
         email={PROFILE.email}
@@ -557,7 +625,28 @@ export function App() {
         linkedinUrl={PROFILE.linkedinUrl}
       />
 
-      {route.kind === 'case-study' ? (
+      {route.kind === 'lab' ? (
+        <div id="main-content">
+          <Suspense fallback={<RouteLoadingFallback label="Loading Engineering Lab..." />}>
+            <LazyLabRouteShell
+              view={route.view}
+              invalidPath={route.invalidPath}
+              pendingAction={pendingLabAction}
+              onConsumePendingAction={handleConsumePendingLabAction}
+              onSelectView={handleOpenLab}
+              onBackHome={() => handleNavigateHome('#top')}
+              onNavigateHome={handleNavigateHome}
+              onOpenCaseStudy={handleOpenCaseStudy}
+              onSetTheme={setTheme}
+              onCycleTheme={cycleTheme}
+              resolvedTheme={resolvedTheme}
+              onSetMotionMode={setMotionMode}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              reducedMotion={reducedMotion}
+            />
+          </Suspense>
+        </div>
+      ) : route.kind === 'case-study' ? (
         <div id="main-content">
           {activeCaseStudy ? (
             <Suspense
@@ -624,6 +713,11 @@ export function App() {
 
             <WorkIndex
               onOpenCaseStudy={handleOpenCaseStudy}
+              reducedMotion={reducedMotion}
+            />
+
+            <LabPreview
+              onOpenLab={(view, action) => handleOpenLab(view ?? 'home', action)}
               reducedMotion={reducedMotion}
             />
 

@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { ArrowLeft, Compass } from 'lucide-react'
-import type { LabToolId, LabView } from '../../types/portfolio'
+import type { LabToolId, LabView, ResolvedTheme } from '../../types/portfolio'
 import { getLabRoute, getLabToolById } from './shared/labRegistry'
 import { LabLayout } from './LabLayout'
 import { LabToolIcon } from './LabNavigation'
@@ -9,6 +9,11 @@ export interface LabInvalidRouteProps {
   invalidPath?: string
   onSelectView: (view: LabView) => void
   onBackHome: () => void
+  onOpenCommandPalette?: () => void
+  onToggleTheme?: () => void
+  resolvedTheme?: ResolvedTheme
+  onToggleMotion?: () => void
+  reducedMotion?: boolean
 }
 
 const FEATURED_FALLBACK_TOOLS: readonly LabToolId[] = [
@@ -26,6 +31,11 @@ export function LabInvalidRoute({
   invalidPath,
   onSelectView,
   onBackHome,
+  onOpenCommandPalette,
+  onToggleTheme,
+  resolvedTheme,
+  onToggleMotion,
+  reducedMotion,
 }: LabInvalidRouteProps) {
   return (
     <LabLayout
@@ -34,6 +44,11 @@ export function LabInvalidRoute({
       subtitle="That Engineering Lab path does not match an available simulation environment."
       onSelectView={onSelectView}
       onBackHome={onBackHome}
+      onOpenCommandPalette={onOpenCommandPalette}
+      onToggleTheme={onToggleTheme}
+      resolvedTheme={resolvedTheme}
+      onToggleMotion={onToggleMotion}
+      reducedMotion={reducedMotion}
     >
       <div className="max-w-[68ch] rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-5 sm:p-7">
         <div className="flex items-start gap-3">

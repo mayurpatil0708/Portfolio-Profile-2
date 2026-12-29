@@ -150,7 +150,7 @@ export const LAB_TOOL_REGISTRY: readonly LabToolMeta[] = [
       'Compare two cloud topologies side by side under failure scenarios and send consistent service quantities to the Cost Estimator.',
     category: 'design',
     iconKey: 'layers',
-    keywords: ['architecture', 'compare', 'aws', 'vpc', 'multi-az', 'serverless', 'eks', 'tradeoffs', 'az'],
+    keywords: ['architecture', 'compare', 'aws', 'vpc', 'multi-az', 'serverless', 'eks', 'tradeoffs', 'az', 'terraform'],
     accentVar: 'var(--lab-k8s-blue)',
     learningObjectives: [
       'Evaluate single-instance, 3-tier AWS, HA, containerized, EKS, and serverless trade-offs',

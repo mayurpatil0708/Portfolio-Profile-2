@@ -15,14 +15,30 @@ import {
   type RolloutStatus,
   type SelectedResourceRef,
   type SimSpeed,
+  type TimelineEvent,
   type WorkerNodeState,
 } from './simulationTypes.ts'
+import type { JourneyStepStatus } from './labTypes.ts'
 
 const POD_VERSIONS = new Set<string>(['v1', 'v2', 'v3'])
 const POD_PHASES = new Set<string>(['Pending', 'Starting', 'Running', 'Terminating', 'Unavailable'])
+const WAITING_REASONS = new Set<string>(['CrashLoopBackOff', 'ImagePullBackOff'])
+const JOURNEY_STEP_STATUSES = new Set<string>(['pending', 'previewed', 'skipped', 'completed'])
+const TIMELINE_SEVERITIES = new Set<string>(['info', 'warning', 'critical', 'resolved'])
+const TIMELINE_PHASES = new Set<string>(['detection', 'diagnosis', 'action', 'recovery', 'info'])
 const ROLLOUT_STATUSES = new Set<string>(['idle', 'rolling', 'paused', 'stalled', 'complete'])
 const RESOURCE_KINDS = new Set<string>(['Deployment', 'ReplicaSet', 'Pod', 'Service', 'Node'])
 const SIM_SPEEDS = new Set<number>([0.5, 1, 2])
+const LAB_TOOL_IDS = new Set<string>([
+  'kubernetes',
+  'terminal',
+  'pipeline',
+  'monitoring',
+  'aws-cost',
+  'architecture',
+  'challenges',
+  'technology',
+])
 const LAST_LABS = new Set<string>([
   'home',
   'kubernetes',
@@ -93,8 +109,34 @@ function isValidReplicaSet(value: unknown): value is ReplicaSetState {
   )
 }
 
+function isValidEnvVars(value: unknown): value is Record<string, string> {
+  if (!isRecord(value)) return false
+  const entries = Object.entries(value)
+  if (entries.length > 16) return false
+  for (const [k, v] of entries) {
+    if (typeof k !== 'string' || k.length === 0 || k.length > 64) return false
+    if (typeof v !== 'string' || v.length > 256) return false
+  }
+  return true
+}
+
 function isValidPod(value: unknown): value is PodState {
   if (!isRecord(value)) return false
+  if (
+    value.waitingReason !== undefined &&
+    (typeof value.waitingReason !== 'string' || !WAITING_REASONS.has(value.waitingReason))
+  ) {
+    return false
+  }
+  if (
+    value.imageTag !== undefined &&
+    (typeof value.imageTag !== 'string' || value.imageTag.length > 128)
+  ) {
+    return false
+  }
+  if (value.envVars !== undefined && !isValidEnvVars(value.envVars)) {
+    return false
+  }
   return (
     typeof value.id === 'string' &&
     value.id.length > 0 &&
@@ -215,6 +257,43 @@ function isValidVfsOverrides(
   return true
 }
 
+function sanitizeStepStatuses(raw: unknown): Record<string, JourneyStepStatus> | undefined {
+  if (!isRecord(raw)) return undefined
+  const out: Record<string, JourneyStepStatus> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k === 'string' && k.length > 0 && k.length <= 40 && typeof v === 'string' && JOURNEY_STEP_STATUSES.has(v)) {
+      out[k] = v as JourneyStepStatus
+    }
+  }
+  return out
+}
+
+function isValidTimelineEvent(value: unknown): value is TimelineEvent {
+  if (!isRecord(value)) return false
+  if (
+    typeof value.id !== 'string' ||
+    value.id.length === 0 ||
+    typeof value.simTime !== 'number' ||
+    !Number.isFinite(value.simTime) ||
+    value.simTime < 0 ||
+    typeof value.source !== 'string' ||
+    (value.source !== 'system' && !LAB_TOOL_IDS.has(value.source)) ||
+    typeof value.severity !== 'string' ||
+    !TIMELINE_SEVERITIES.has(value.severity) ||
+    typeof value.phase !== 'string' ||
+    !TIMELINE_PHASES.has(value.phase) ||
+    typeof value.title !== 'string' ||
+    typeof value.explanation !== 'string' ||
+    typeof value.tool !== 'string' ||
+    !LAB_TOOL_IDS.has(value.tool)
+  ) {
+    return false
+  }
+  if (value.rootEventId !== undefined && typeof value.rootEventId !== 'string') return false
+  if (value.incidentId !== undefined && typeof value.incidentId !== 'string') return false
+  return true
+}
+
 export function validateLabEnvelope(raw: unknown): PersistedLabEnvelope | null {
   if (!isRecord(raw) || (raw.schemaVersion !== 1 && raw.schemaVersion !== 2)) return null
   const envelope: PersistedLabEnvelope = { schemaVersion: 2 }
@@ -301,15 +380,51 @@ export function validateLabEnvelope(raw: unknown): PersistedLabEnvelope | null {
     (raw.journeyState.mode === 'recruiter' || raw.journeyState.mode === 'engineer') &&
     isFiniteInt(raw.journeyState.step, 1, 9)
   ) {
+    const stepStatuses = sanitizeStepStatuses(raw.journeyState.stepStatuses)
     envelope.journeyState = {
       active: raw.journeyState.active,
       mode: raw.journeyState.mode,
       step: raw.journeyState.step,
       dismissed: Boolean(raw.journeyState.dismissed),
+      ...(stepStatuses ? { stepStatuses } : {}),
     }
   }
 
+  if (
+    isRecord(raw.journeyProgress) &&
+    (raw.journeyProgress.mode === 'recruiter' || raw.journeyProgress.mode === 'engineer') &&
+    isFiniteInt(raw.journeyProgress.currentStep, 1, 9)
+  ) {
+    const stepStatuses = sanitizeStepStatuses(raw.journeyProgress.stepStatuses) ?? {}
+    envelope.journeyProgress = {
+      mode: raw.journeyProgress.mode,
+      currentStep: raw.journeyProgress.currentStep,
+      stepStatuses,
+      ...(typeof raw.journeyProgress.updatedAt === 'number' &&
+      Number.isFinite(raw.journeyProgress.updatedAt)
+        ? { updatedAt: raw.journeyProgress.updatedAt }
+        : {}),
+    }
+  }
+
+  if (Array.isArray(raw.incidentHistory)) {
+    const validEvents = raw.incidentHistory.filter(isValidTimelineEvent)
+    envelope.incidentHistory = validEvents.slice(-200)
+  }
+
   return envelope
+}
+
+export function hasCorruptLabStorage(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const raw = window.localStorage.getItem(LAB_STORAGE_KEY)
+    if (!raw) return false
+    const parsed: unknown = JSON.parse(raw)
+    return validateLabEnvelope(parsed) === null
+  } catch {
+    return true
+  }
 }
 
 export function loadLabEnvelope(): PersistedLabEnvelope | null {
@@ -324,9 +439,19 @@ export function loadLabEnvelope(): PersistedLabEnvelope | null {
   }
 }
 
-export function saveLabEnvelope(envelope: PersistedLabEnvelope): boolean {
+export interface LabStorageWriteOptions {
+  forceOverwriteOnReset?: boolean
+}
+
+export function saveLabEnvelope(
+  envelope: PersistedLabEnvelope,
+  options?: LabStorageWriteOptions,
+): boolean {
   if (typeof window === 'undefined') return false
   try {
+    if (!options?.forceOverwriteOnReset && hasCorruptLabStorage()) {
+      return false
+    }
     const sanitized = validateLabEnvelope(envelope)
     if (!sanitized) return false
     window.localStorage.setItem(LAB_STORAGE_KEY, JSON.stringify(sanitized))
@@ -336,14 +461,23 @@ export function saveLabEnvelope(envelope: PersistedLabEnvelope): boolean {
   }
 }
 
-export function mergeLabEnvelope(patch: Partial<Omit<PersistedLabEnvelope, 'schemaVersion'>>): PersistedLabEnvelope {
+export function mergeLabEnvelope(
+  patch: Partial<Omit<PersistedLabEnvelope, 'schemaVersion'>>,
+  options?: LabStorageWriteOptions,
+): PersistedLabEnvelope {
+  if (!options?.forceOverwriteOnReset && hasCorruptLabStorage()) {
+    return {
+      ...patch,
+      schemaVersion: 2,
+    }
+  }
   const existing = loadLabEnvelope() ?? { schemaVersion: 2 as const }
   const merged: PersistedLabEnvelope = {
     ...existing,
     ...patch,
     schemaVersion: 2,
   }
-  saveLabEnvelope(merged)
+  saveLabEnvelope(merged, options)
   return merged
 }
 

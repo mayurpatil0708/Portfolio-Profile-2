@@ -248,18 +248,52 @@ export interface ChallengeDefinition {
     monitoringScenario?: MonitoringScenarioId
     infraPresetId?: InfraArchId
     targetBudgetUsd?: number
+    incidentPod?: 'crashloop' | 'imagepull'
+    imageTag?: string
+    dbConnectivityIncident?: boolean
   }
 }
 
+export type JourneyStepId =
+  | 'commit'
+  | 'checks'
+  | 'failure'
+  | 'fix'
+  | 'deploy'
+  | 'rollout'
+  | 'alert'
+  | 'recover'
+  | 'summary'
+
+export type JourneyPanelId =
+  | 'inspector'
+  | 'logs'
+  | 'events'
+  | 'alerts'
+  | 'terminal'
+  | 'summary'
+
+export type JourneyStepStatus = 'pending' | 'previewed' | 'skipped' | 'completed'
+
 export interface JourneyStepDef {
   step: number
-  id: string
+  id: JourneyStepId
   scene: string
   title: string
   recruiterSummary: string
   engineerDetail: string
   tool: LabView
+  panel?: JourneyPanelId
   actionHint: string
+  expectedStateLabel: string
+  demoWindowSec: readonly [number, number]
+}
+
+export interface JourneyProgressEnvelope {
+  mode: 'recruiter' | 'engineer'
+  currentStep: number
+  stepStatuses: Record<string, JourneyStepStatus>
+  updatedAt?: number
 }
 
 export interface JourneyState {
@@ -267,6 +301,7 @@ export interface JourneyState {
   mode: 'recruiter' | 'engineer'
   step: number
   dismissed: boolean
+  stepStatuses?: Record<string, JourneyStepStatus>
 }
 
 export const FROM_COMMIT_TO_RECOVERY_STEPS: readonly JourneyStepDef[] = [
@@ -275,90 +310,132 @@ export const FROM_COMMIT_TO_RECOVERY_STEPS: readonly JourneyStepDef[] = [
     id: 'commit',
     scene: 'Commit',
     title: 'Select a simulated release',
-    recruiterSummary: 'Choose release v2 on the pipeline branch before starting delivery checks.',
-    engineerDetail: 'Inspect branch, target image tag, and scenario mode in the CI/CD Pipeline Simulator.',
+    recruiterSummary:
+      'Arm release v2 on branch release/v2 with the Quality Gate Failure scenario before CI starts.',
+    engineerDetail:
+      'Select branch release/v2, target version v2, and scenario quality-gate-failure in Pipeline Simulator.',
     tool: 'pipeline',
-    actionHint: 'Select release v2 and review the Quality Gate Failure scenario.',
+    actionHint: 'Select branch release/v2, release v2, and Quality Gate Failure scenario.',
+    expectedStateLabel: 'Branch release/v2, v2, quality-gate-failure armed',
+    demoWindowSec: [0, 7],
   },
   {
     step: 2,
-    id: 'build',
-    scene: 'Build',
-    title: 'Run the CI/CD pipeline',
-    recruiterSummary: 'Watch code move through automated build, test, and security verification stages.',
-    engineerDetail: 'Trigger execution across Source, Build, Unit Tests, Quality Checks, and downstream gates.',
+    id: 'checks',
+    scene: 'Checks',
+    title: 'Run CI build & unit checks',
+    recruiterSummary:
+      'Watch source checkout, build, and unit tests pass as the pipeline advances toward quality gating.',
+    engineerDetail:
+      'Run the pipeline so stages 01 Source, 02 Build, and 03 Unit Tests pass and stage 04 Quality Checks is reached.',
     tool: 'pipeline',
-    actionHint: 'Click Run pipeline to start the 10-stage simulated run.',
+    actionHint: 'Click Run pipeline to execute stages 01–03 toward stage 04 Quality Checks.',
+    expectedStateLabel: 'Stages 01–03 passed; stage 04 quality-checks reached',
+    demoWindowSec: [7, 17],
   },
   {
     step: 3,
-    id: 'fix',
-    scene: 'Correct',
-    title: 'Diagnose and fix a failed gate',
-    recruiterSummary: 'A failing check stops bad code from reaching production.',
-    engineerDetail: 'Inspect the failing stage logs, apply the required correction, and retry from that stage.',
+    id: 'failure',
+    scene: 'Failure',
+    title: 'Enforcing Quality Gate halts release',
+    recruiterSummary:
+      'SonarQube (/sonarqube-webhook/) fails on stage 04 and blocks stages 05–10 before container packaging.',
+    engineerDetail:
+      'Inspect stage 04 Quality Checks logs where SonarQube fails and blocks stages 05–10 (distinct from audit-only scans).',
     tool: 'pipeline',
-    actionHint: 'Apply the corrective fix in the inspector and click Retry stage.',
+    panel: 'logs',
+    actionHint: 'Inspect the failed stage 04 logs showing stages 05–10 blocked.',
+    expectedStateLabel: 'runStatus === failed on quality-checks; stages 05–10 blocked',
+    demoWindowSec: [17, 27],
   },
   {
     step: 4,
-    id: 'deploy',
-    scene: 'Deploy',
-    title: 'Promote artifact to Kubernetes',
-    recruiterSummary: 'Once checks pass, promote the verified image into the shared cluster.',
-    engineerDetail: 'Confirm Deploy to Playground so Pipeline triggers a tracked Deployment rollout in mayur-lab.',
+    id: 'fix',
+    scene: 'Fix',
+    title: 'Remediate gate & pass pipeline',
+    recruiterSummary:
+      'Resolve the quality finding, retry stage 04, and watch the remaining security and packaging stages pass.',
+    engineerDetail:
+      'Apply fix-quality-gate in the Stage Inspector and click Retry stage until all 10 stages pass.',
     tool: 'pipeline',
-    actionHint: 'Click Deploy to Playground after the run finishes green.',
+    panel: 'inspector',
+    actionHint: 'Apply fix-quality-gate in the inspector and click Retry stage.',
+    expectedStateLabel: 'fix-quality-gate applied and runStatus === passed',
+    demoWindowSec: [27, 38],
   },
   {
     step: 5,
-    id: 'observe',
-    scene: 'Observe',
-    title: 'Inspect live pods & CLI sync',
-    recruiterSummary: 'Watch new pods roll out across worker nodes and verify them in the terminal.',
-    engineerDetail: 'Observe ReplicaSet replacement in Kubernetes Playground or run kubectl get pods in Terminal.',
-    tool: 'kubernetes',
-    actionHint: 'Inspect updated pods and click Open Terminal to confirm CLI state matches.',
+    id: 'deploy',
+    scene: 'Deploy',
+    title: 'Promote verified artifact to Kubernetes',
+    recruiterSummary:
+      'Promote the passing v2 container image from CI/CD into the shared mayur-lab Kubernetes cluster.',
+    engineerDetail:
+      'Click Deploy to Playground after the green pipeline run to trigger a tracked v2 rollout in mayur-lab.',
+    tool: 'pipeline',
+    actionHint: 'Click Deploy to Playground after the pipeline run passes.',
+    expectedStateLabel: 'deployedFromCurrentRun === true and targetVersion === v2',
+    demoWindowSec: [38, 49],
   },
   {
     step: 6,
-    id: 'incident',
-    scene: 'Incident',
-    title: 'Trigger and spot an alert',
-    recruiterSummary: 'Simulate a readiness or traffic issue and watch observability surface the impact.',
-    engineerDetail: 'Open Monitoring Dashboard to see elevated error rate/latency and active unacknowledged alerts.',
-    tool: 'monitoring',
-    actionHint: 'Select Traffic spike or Readiness failure to inspect alert symptoms.',
+    id: 'rollout',
+    scene: 'Rollout',
+    title: 'Observe v2 rolling update in mayur-lab',
+    recruiterSummary:
+      'Watch Kubernetes replace v1 pods with healthy v2 replicas across worker nodes.',
+    engineerDetail:
+      'Observe ReplicaSet replacement and cluster Events until activeVersion is v2 with all replicas Ready.',
+    tool: 'kubernetes',
+    panel: 'events',
+    actionHint: 'Inspect cluster Events until v2 reaches full Ready replicas with 0 pending.',
+    expectedStateLabel: 'activeVersion === v2, ready === desired, pending === 0',
+    demoWindowSec: [49, 60],
   },
   {
     step: 7,
-    id: 'investigate',
-    scene: 'Investigate',
-    title: 'Correlate logs & CLI metrics',
-    recruiterSummary: 'Use simulated terminal commands to confirm which pods are unhealthy.',
-    engineerDetail: 'Run kubectl get pods, kubectl logs <pod>, and kubectl top pods against the live cluster.',
-    tool: 'terminal',
-    actionHint: 'Run kubectl get pods and kubectl top pods in the terminal.',
+    id: 'alert',
+    scene: 'Alert',
+    title: 'Trigger & spot a readiness incident',
+    recruiterSummary:
+      'Inject a readiness failure and watch Monitoring surface elevated error rate and an active alert.',
+    engineerDetail:
+      'Trigger readiness-failure (or traffic-spike) in Monitoring Dashboard to inspect active unacknowledged alerts.',
+    tool: 'monitoring',
+    panel: 'alerts',
+    actionHint: 'Trigger Readiness Failure (or Traffic Spike) and inspect the active alert.',
+    expectedStateLabel: 'At least one unresolved monitoring alert active',
+    demoWindowSec: [60, 70],
   },
   {
     step: 8,
     id: 'recover',
     scene: 'Recover',
-    title: 'Restore healthy service',
-    recruiterSummary: 'Scale up, restore readiness, or roll back to bring the service back to green.',
-    engineerDetail: 'Use Kubernetes Playground rollback/readiness controls or kubectl scale/undo to clear alerts.',
-    tool: 'kubernetes',
-    actionHint: 'Restore readiness, scale replicas, or roll back to v1 until alerts resolve.',
+    title: 'Diagnose via kubectl & restore service',
+    recruiterSummary:
+      'Inspect unhealthy pods via simulated kubectl and recover readiness so Monitoring alerts auto-resolve.',
+    engineerDetail:
+      'Run kubectl get pods / logs / top pods and recover via kubectl recover, rollout undo, or Cluster UI until alerts resolve.',
+    tool: 'terminal',
+    panel: 'terminal',
+    actionHint: 'Inspect with kubectl and recover readiness/rollout until all alerts resolve.',
+    expectedStateLabel: 'ready === desired, unavailable === 0, all alerts resolved',
+    demoWindowSec: [70, 82],
   },
   {
     step: 9,
-    id: 'review',
-    scene: 'Review',
-    title: 'Review the engineering summary',
-    recruiterSummary: 'See the full loop from code commit through incident resolution.',
-    engineerDetail: 'Confirm shared events, resolved alerts, and jump into Architecture or Cost trade-offs.',
+    id: 'summary',
+    scene: 'Summary',
+    title: 'Review commit-to-recovery summary',
+    recruiterSummary:
+      'Inspect simulated pipeline gates, deployed v2 replicas, resolved alerts, TTR, and commit-pinned repo proof.',
+    engineerDetail:
+      'Review real derived simulation metrics, simulated TTR, and case-study evidence links.',
     tool: 'home',
-    actionHint: 'Review live cluster status and explore Challenges or Architecture Comparison.',
+    panel: 'summary',
+    actionHint: 'Click Finish and view summary to inspect your simulated outcomes.',
+    expectedStateLabel: 'Full commit-to-recovery summary ready',
+    demoWindowSec: [82, 90],
   },
 ] as const
 

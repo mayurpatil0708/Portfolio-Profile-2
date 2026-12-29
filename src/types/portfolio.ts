@@ -26,12 +26,22 @@ export type LabActionType =
   | 'explore-linux-commands'
   | 'run-pipeline'
   | 'start-journey'
+  | 'start-recruiter-demo'
+  | 'open-terraform'
   | 'open-incident-monitoring'
 
 export type RouteState =
   | { kind: 'home' }
   | { kind: 'aws-sheet' }
-  | { kind: 'lab'; view: LabView; invalidPath?: string }
+  | { kind: 'not-found'; pathname: string }
+  | {
+      kind: 'lab'
+      view: LabView
+      invalidPath?: string
+      demoMode?: 'recruiter'
+      initialTab?: 'terraform'
+      initialArchId?: string
+    }
   | {
       kind: 'case-study'
       slug: string
@@ -214,6 +224,9 @@ export interface LabHomeProps {
 export interface LabRouteShellProps {
   view: LabView
   invalidPath?: string
+  demoMode?: 'recruiter'
+  initialTab?: 'terraform'
+  initialArchId?: string
   pendingAction?: LabActionType
   onConsumePendingAction?: () => void
   onSelectView: (view: LabView, action?: LabActionType) => void

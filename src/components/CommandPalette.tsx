@@ -917,14 +917,14 @@ export function CommandPalette({
               <button
                 type="button"
                 onClick={() => executeCommand(confirmingCmd, true)}
-                className="inline-flex min-h-[40px] items-center rounded-md bg-[var(--accent-signal)] px-3.5 font-sans text-[13px] font-semibold text-[var(--accent-on-signal)] transition-opacity hover:opacity-90"
+                className="inline-flex min-h-[44px] items-center rounded-md bg-[var(--accent-signal)] px-3.5 font-sans text-[13px] font-semibold text-[var(--accent-on-signal)] transition-opacity hover:opacity-90"
               >
                 Confirm Reset
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmingCmd(null)}
-                className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 font-sans text-[13px] text-[var(--text-primary)] hover:border-[var(--accent-signal)]"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 font-sans text-[13px] text-[var(--text-primary)] hover:border-[var(--accent-signal)]"
               >
                 Cancel
               </button>

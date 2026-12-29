@@ -116,12 +116,12 @@ export function LabPreview({ onOpenLab, reducedMotion }: LabPreviewProps) {
       className="border-b border-[var(--border-hairline)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
     >
       <div className="atlas-container py-9 md:py-14">
-        <div className="rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-4 sm:p-6">
+        <div className="lab-workspace rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-4 sm:p-6">
           {/* Header Row */}
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
             <div className="max-w-[60ch]">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--lab-vermilion)]">
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--lab-primary,var(--lab-vermilion))]">
                   Engineering Lab
                 </span>
                 <span className="font-mono text-[11px] text-[var(--lab-text-muted)]">
@@ -262,9 +262,9 @@ export function LabPreview({ onOpenLab, reducedMotion }: LabPreviewProps) {
                   e.preventDefault()
                   onOpenLab('pipeline', 'start-journey')
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:border-[var(--lab-vermilion)] hover:text-[var(--lab-vermilion)]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:border-[var(--lab-primary,var(--lab-vermilion))] hover:text-[var(--lab-primary,var(--lab-vermilion))]"
               >
-                <Compass className="h-4 w-4 shrink-0 text-[var(--lab-vermilion)]" aria-hidden="true" />
+                <Compass className="h-4 w-4 shrink-0 text-[var(--lab-primary,var(--lab-vermilion))]" aria-hidden="true" />
                 Try a guided deployment
               </a>
 
@@ -275,7 +275,7 @@ export function LabPreview({ onOpenLab, reducedMotion }: LabPreviewProps) {
                   e.preventDefault()
                   onOpenLab('home')
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--lab-text)] px-4 font-sans text-[13.5px] font-medium text-[var(--lab-canvas)] transition-colors hover:bg-[var(--lab-vermilion)] hover:text-[var(--accent-on-signal)]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--lab-primary,var(--lab-vermilion))] px-4 font-sans text-[13.5px] font-semibold text-[var(--lab-on-primary,var(--accent-on-signal))] transition-opacity hover:opacity-90"
               >
                 Open Engineering Lab
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />

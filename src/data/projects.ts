@@ -1,5 +1,12 @@
 import type { GuidedTourStep } from '../types/portfolio'
 
+export const EKS_COMMIT = '1456f357eb4365960b82e7daefbe50775656fe4d'
+export const AWS_COMMIT = 'cd9af31fed647460a76e28ce7a2f5fb79549de29'
+
+const EKS_REPO_BASE = 'https://github.com/mayurpatil0708/devsecops-netflix'
+const AWS_REPO_BASE =
+  'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation'
+
 export type DiagramType = 'pipeline' | 'vpc-section'
 
 export interface HighlightedDecision {
@@ -25,11 +32,27 @@ export interface EvidenceArtifact {
 }
 
 export interface ProjectBrief {
+  problem: string
   whatIBuilt: string
   personalContribution: string
+  tools: string[]
+  outcome: string
   proofLabel: string
   proofNode: string
   proofHref: string
+}
+
+export interface ArchitectureDecisionRecord {
+  id: string
+  title: string
+  status: 'Implemented'
+  context: string
+  alternatives: string[]
+  chosenApproach: string
+  tradeoffs: string
+  limits: string
+  supportingEvidence: Array<{ label: string; url: string }>
+  productionImprovements: string[]
 }
 
 export interface EngineeringNote {
@@ -45,6 +68,7 @@ export interface ProjectRecord {
   slug: string
   title: string
   category: string
+  published: boolean
   includeInResume: boolean
   diagramType: DiagramType
   leadSentence: string
@@ -54,6 +78,7 @@ export interface ProjectRecord {
   brief: ProjectBrief
   engineeringNote: EngineeringNote
   guidedTour: GuidedTourStep[]
+  adrs: ArchitectureDecisionRecord[]
   caseStudy: {
     summary: string
     problem: string
@@ -70,6 +95,7 @@ export const PROJECTS: ProjectRecord[] = [
     slug: 'devsecops-on-eks',
     title: 'DevSecOps on EKS',
     category: 'Release pipeline',
+    published: true,
     includeInResume: true,
     diagramType: 'pipeline',
     leadSentence:
@@ -78,12 +104,26 @@ export const PROJECTS: ProjectRecord[] = [
       'Jenkins orchestrates GitHub checkout, a SonarQube Quality Gate, OWASP and Trivy vulnerability reports, multi-stage Docker build, and kubectl apply onto a Terraform-provisioned EKS cluster, while a separate EC2 host collects Prometheus and Grafana telemetry.',
     diagramAltText:
       'Pipeline illustration showing a continuous vermilion path from GitHub commit through Jenkins CI, SonarQube Quality Gate, Docker container build, and Amazon EKS workload. Separate branches depict OWASP Dependency-Check and Trivy filesystem/image reports plus out-of-band Prometheus and Grafana monitoring.',
-    repoUrl: 'https://github.com/mayurpatil0708/devsecops-netflix',
+    repoUrl: EKS_REPO_BASE,
     brief: {
+      problem:
+        'Shipping container builds straight from a commit skips static analysis and image scanning, while bundling cluster Terraform inside every application job risks unintended EKS changes.',
       whatIBuilt:
         'A Jenkins CI/CD release pipeline packaging a React app into a two-stage Alpine Nginx container and deploying it onto Amazon EKS.',
       personalContribution:
         'Separated `EKS_TERRAFORM/` provisioning from Jenkins app stages, wired SonarQube gating, OWASP/Trivy reports, and out-of-band Prometheus/Grafana monitoring.',
+      tools: [
+        'Terraform',
+        'Amazon EKS',
+        'Jenkins',
+        'SonarQube',
+        'Trivy & OWASP',
+        'Docker',
+        'Kubernetes',
+        'Prometheus & Grafana',
+      ],
+      outcome:
+        'Repeatable delivery path documented with 2-replica `netflix-app` deployment, SonarQube webhook gate, attached Trivy FS/image reports, and live Grafana host/Jenkins dashboards.',
       proofLabel: 'Inspect Kubernetes/deployment.yml',
       proofNode: 'eks',
       proofHref: '/work/devsecops-on-eks?node=eks',
@@ -166,18 +206,121 @@ export const PROJECTS: ProjectRecord[] = [
       sources: [
         {
           label: 'EKS_TERRAFORM/main.tf',
-          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/EKS_TERRAFORM/main.tf',
+          url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf`,
         },
         {
           label: 'Kubernetes/deployment.yml',
-          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/Kubernetes/deployment.yml',
+          url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Kubernetes/deployment.yml`,
         },
         {
           label: 'README.md (CI & Quality Gate)',
-          url: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/1456f357eb4365960b82e7daefbe50775656fe4d/README.md#step-8--ci-pipeline-build--quality-gate',
+          url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/README.md#step-8--ci-pipeline-build--quality-gate`,
         },
       ],
     },
+    adrs: [
+      {
+        id: 'adr-eks-01',
+        title: 'ADR-01: Separate Terraform EKS provisioning from application release jobs',
+        status: 'Implemented',
+        context:
+          'Cluster IAM roles, VPC subnet bindings, and the Node-cloud worker group change rarely compared with React application commits, yet running Terraform on every app build widens the blast radius of CI mistakes.',
+        alternatives: [
+          'Run `terraform apply` before `kubectl apply` inside a single monolithic application pipeline',
+          'Provision the EKS cluster once manually in the AWS Console without Infrastructure as Code',
+        ],
+        chosenApproach:
+          'Isolated `EKS_TERRAFORM/` (`main.tf`, `backend.tf`, `provider.tf`) into a dedicated parameterized Jenkins `apply` / `destroy` pipeline using an S3 remote state backend in `ap-south-1`, leaving application CI focused on scan, package, and `kubectl apply`.',
+        tradeoffs:
+          'Requires maintaining two Jenkins jobs and ensuring the cluster pipeline has provisioned `EKS_CLUSTER` before application rollouts run; avoids accidental node-group or IAM mutations during routine frontend builds.',
+        limits:
+          'The documented setup targets a single `ap-south-1` cluster with a `t2.medium` worker group (`min 1 / desired 1 / max 2`) using public subnets from data lookups and does not configure a separate DynamoDB state-lock table.',
+        supportingEvidence: [
+          {
+            label: 'EKS_TERRAFORM/main.tf',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf`,
+          },
+          {
+            label: 'EKS_TERRAFORM/backend.tf',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/backend.tf`,
+          },
+          {
+            label: 'Terraform EKS build proof',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/4%20terraform%20eks%20build.png`,
+          },
+        ],
+        productionImprovements: [
+          'Enable Terraform S3 native lockfile (`use_lockfile = true`) or DynamoDB state locking to guard concurrent applies.',
+          'Provision EKS worker nodes in private subnets with OIDC/IRSA instead of long-lived static CI credentials.',
+        ],
+      },
+      {
+        id: 'adr-eks-02',
+        title: 'ADR-02: Enforce SonarQube Quality Gate while running OWASP and Trivy as audit reports',
+        status: 'Implemented',
+        context:
+          'Upstream base images and transitive npm dependencies can contain unpatched advisories that block learning deployments if every scanner halts the pipeline, whereas code quality regressions should stop a build immediately.',
+        alternatives: [
+          'Configure Trivy and OWASP Dependency-Check with hard `--exit-code 1` build failures on any severity',
+          'Skip security scanning entirely and rely solely on Docker builds',
+        ],
+        chosenApproach:
+          'Configured SonarQube (`/sonarqube-webhook/`) as the enforcing Quality Gate before container packaging, while OWASP Dependency-Check and Trivy (`trivy fs .`, `trivy image`) write `trivyfs.txt` and `trivyimage.txt` reports emailed via Gmail SMTP on build completion.',
+        tradeoffs:
+          'Keeps vulnerability reports visible in build notifications without stalling builds on upstream base-image CVEs, at the cost of requiring human review of attached scan logs before promotion.',
+        limits:
+          'The declarative Jenkins pipeline script lives in Jenkins job configuration rather than a committed root `Jenkinsfile`, and `Kubernetes/deployment.yml` currently references the `:latest` image tag.',
+        supportingEvidence: [
+          {
+            label: 'README.md (CI & Security Scans)',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/README.md#step-8--ci-pipeline-build--quality-gate`,
+          },
+          {
+            label: 'SonarQube dashboard proof',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/3%20SonarQube%20detailed%20project%20dashboard.png`,
+          },
+          {
+            label: 'Kubernetes/deployment.yml',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Kubernetes/deployment.yml`,
+          },
+        ],
+        productionImprovements: [
+          'Commit the declarative `Jenkinsfile` directly to the repository root for code review and branch versioning.',
+          'Pin immutable Git SHA or digest image tags in `Kubernetes/deployment.yml` and enforce Trivy `--exit-code 1` for unaccepted `HIGH`/`CRITICAL` CVEs.',
+        ],
+      },
+      {
+        id: 'adr-eks-03',
+        title: 'ADR-03: Out-of-band Prometheus/Grafana EC2 host and two-stage Alpine container',
+        status: 'Implemented',
+        context:
+          'Co-locating monitoring on the Jenkins CI host risks losing visibility when build runners saturate CPU/RAM, and shipping Node.js build tooling in the runtime image inflates container size and CVE surface.',
+        alternatives: [
+          'Run Prometheus and Grafana on the same EC2 instance as Jenkins and SonarQube',
+          'Serve the Vite application from a single-stage `node:20` container',
+        ],
+        chosenApproach:
+          'Compiled `dist/` in `node:20-alpine` and copied only static output into `nginx:stable-alpine` (`Dockerfile`), while running Prometheus (`:9090`), Node Exporter (`:9100`), and Grafana (`:3000`, dashboards `1860` and `9964`) on an independent `t2.medium` EC2 host.',
+        tradeoffs:
+          'Incurs an additional `t2.medium` EC2 instance cost and manual target configuration in exchange for isolated telemetry and a minimal runtime Nginx container.',
+        limits:
+          'Monitoring relies on a single EC2 host without Alertmanager HA or persistent remote-write storage; `Kubernetes/deployment.yml` omits pod readiness/liveness probes and resource limits.',
+        supportingEvidence: [
+          {
+            label: 'Dockerfile (lines 1–16)',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Dockerfile`,
+          },
+          {
+            label: 'Grafana health dashboard proof',
+            url: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/2%20grafana%20health%20dashboard.png`,
+          },
+        ],
+        productionImprovements: [
+          'Add Kubernetes `readinessProbe`, `livenessProbe`, and CPU/memory `requests`/`limits` to `Kubernetes/deployment.yml`.',
+          'Move cluster telemetry to `kube-prometheus-stack` with Alertmanager routing and persistent TSDB volumes.',
+        ],
+      },
+    ],
     caseStudy: {
       summary:
         'An end-to-end containerized delivery setup separating Terraform EKS provisioning from Jenkins build stages, quality gating, vulnerability reporting, and Prometheus/Grafana telemetry.',
@@ -194,7 +337,7 @@ export const PROJECTS: ProjectRecord[] = [
         explanation:
           'Terraform runs in its own parameterized pipeline (`apply` / `destroy`) backed by remote S3 state rather than inside every application commit pipeline. That prevents CI builds from accidentally modifying cluster networking or IAM roles while keeping `kubectl apply` focused strictly on deploying the 2-replica `netflix-app` manifest.',
         sourceRef: 'EKS_TERRAFORM/main.tf & backend.tf',
-        sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/EKS_TERRAFORM/main.tf',
+        sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf`,
         focusNode: 'eks',
       },
       secondaryDecisions: [
@@ -203,43 +346,43 @@ export const PROJECTS: ProjectRecord[] = [
           detail:
             'SonarQube checks static analysis over `/sonarqube-webhook/` as a Quality Gate, while OWASP Dependency-Check and Trivy (`trivy fs .`, `trivy image`) write audit outputs (`trivyfs.txt`, `trivyimage.txt`) attached to Gmail SMTP build alerts rather than acting as hard `--exit-code 1` blockers in the documented setup.',
           sourceRef: 'README.md (Steps 8–10)',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/README.md#step-8--ci-pipeline-build--quality-gate',
+          sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/README.md#step-8--ci-pipeline-build--quality-gate`,
         },
         {
           title: 'Two-stage Alpine Nginx Dockerfile',
           detail:
             'Builds the Vite React bundle inside `node:20-alpine` with `TMDB_V3_API_KEY` and copies only `dist/` into `nginx:stable-alpine`, leaving Node build tools out of the runtime pod.',
           sourceRef: 'Dockerfile (lines 1–16)',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/Dockerfile',
+          sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Dockerfile`,
         },
         {
           title: 'Out-of-band monitoring EC2 host',
           detail:
             'Running Prometheus and Grafana on a dedicated `t2.medium` host keeps server CPU/memory and Jenkins pipeline telemetry readable even if build jobs fail or saturate the CI runner.',
           sourceRef: '2 grafana health dashboard.png',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/netflix_deployment_proof/2%20grafana%20health%20dashboard.png',
+          sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/2%20grafana%20health%20dashboard.png`,
         },
       ],
       evidence: [
         {
           label: 'EKS_TERRAFORM/main.tf & backend.tf',
           detail: 'Terraform resource definitions for `EKS_CLUSTER`, `Node-cloud`, IAM roles (`AmazonEKSClusterPolicy`, `AmazonEKSWorkerNodePolicy`, `AmazonEKS_CNI_Policy`), and S3 backend.',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/tree/main/EKS_TERRAFORM',
+          sourceUrl: `${EKS_REPO_BASE}/tree/${EKS_COMMIT}/EKS_TERRAFORM`,
         },
         {
           label: 'Kubernetes/deployment.yml & service.yml',
           detail: '2-replica Deployment (`netflix-app`) listening on containerPort 80 behind a `LoadBalancer` Service (`nodePort: 30007`).',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/Kubernetes/deployment.yml',
+          sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Kubernetes/deployment.yml`,
         },
         {
           label: 'Dockerfile',
           detail: 'Multi-stage `node:20-alpine` builder into `nginx:stable-alpine` serving `/usr/share/nginx/html`.',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/blob/main/Dockerfile',
+          sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Dockerfile`,
         },
         {
           label: 'netflix_deployment_proof/ (5 captures)',
           detail: 'Captured screenshots for Jenkins stages, SonarQube dashboard, Terraform EKS build, running EKS pods/services, and Grafana health metrics. (The Jenkins pipeline configuration lives in Jenkins rather than a committed root Jenkinsfile.)',
-          sourceUrl: 'https://github.com/mayurpatil0708/devsecops-netflix/tree/main/netflix_deployment_proof',
+          sourceUrl: `${EKS_REPO_BASE}/tree/${EKS_COMMIT}/netflix_deployment_proof`,
         },
       ],
       fullToolchain: [
@@ -261,6 +404,7 @@ export const PROJECTS: ProjectRecord[] = [
     slug: 'three-tier-aws',
     title: 'Three-tier AWS',
     category: 'Cloud architecture',
+    published: true,
     includeInResume: true,
     diagramType: 'vpc-section',
     leadSentence:
@@ -269,12 +413,26 @@ export const PROJECTS: ProjectRecord[] = [
       'Custom VPC (192.168.0.0/16) across AZ-A and AZ-B separating public load balancers from NGINX web instances, internal ALB routing, Node.js workers, and an isolated MySQL RDS tier.',
     diagramAltText:
       'Full-width AWS VPC 192.168.0.0/16 cutaway spanning Availability Zone A and Availability Zone B, tracing the user request from Internet through External ALB, private NGINX Web Tier, Internal ALB, private Node.js App Tier, and isolated Amazon RDS MySQL.',
-    repoUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation',
+    repoUrl: AWS_REPO_BASE,
     brief: {
+      problem:
+        'Placing web/API servers and databases inside flat public subnets exposes compute and RDS ports to internet scanning, creates single-AZ failure points, and encourages `.env` credential leaks.',
       whatIBuilt:
         'A multi-AZ three-tier AWS VPC (`192.168.0.0/16`) isolating NGINX web servers, Node.js API workers, and RDS MySQL behind dual load balancers.',
       personalContribution:
         'Segmented 8 `/24` subnets across two AZs, wrote EC2 bootstrap/NGINX proxy scripts (`web-tier-user-data.txt`), and wired SSM-backed CodePipeline/CodeDeploy flows.',
+      tools: [
+        'Amazon VPC (8 Subnets)',
+        'Dual ALBs',
+        'EC2 Auto Scaling',
+        'NGINX',
+        'Node.js & Express',
+        'Amazon RDS MySQL',
+        'CodePipeline / CodeBuild / CodeDeploy',
+        'SSM Parameter Store',
+      ],
+      outcome:
+        'Verified subnet isolation, chained Security Group boundaries, automated frontend/backend CodeDeploy rollouts, and 17 AWS console proof captures.',
       proofLabel: 'Inspect RDS & subnet boundary',
       proofNode: 'rds',
       proofHref: '/work/three-tier-aws?node=rds',
@@ -364,18 +522,90 @@ export const PROJECTS: ProjectRecord[] = [
       sources: [
         {
           label: 'README.md (Networking & Security Design)',
-          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/README.md#-networking-design',
+          url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/README.md#-networking-design`,
         },
         {
           label: 'web-tier-user-data.txt',
-          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/cd9af31fed647460a76e28ce7a2f5fb79549de29/web-tier-user-data.txt#L53-L80',
+          url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt#L53-L80`,
         },
         {
           label: 'Screenshots/ (VPC & ALB captures)',
-          url: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/cd9af31fed647460a76e28ce7a2f5fb79549de29/Screenshots',
+          url: `${AWS_REPO_BASE}/tree/${AWS_COMMIT}/Screenshots`,
         },
       ],
     },
+    adrs: [
+      {
+        id: 'adr-aws-01',
+        title: 'ADR-01: Segment 8 /24 subnets across 2 AZs behind dual ALBs & chained Security Groups',
+        status: 'Implemented',
+        context:
+          'A single public subnet or single load balancer exposes application compute and database ports directly to internet scanning and mixes presentation and API scaling tiers.',
+        alternatives: [
+          'Deploy NGINX, Node.js, and MySQL into public subnets with host-level firewall rules',
+          'Terminate internet requests on one ALB routing directly to public EC2 instances',
+        ],
+        chosenApproach:
+          'Partitioned VPC `192.168.0.0/16` into 8 `/24` subnets across AZ-A and AZ-B: public edge (`.1.0`, `.2.0`), private Web Tier (`.3.0`, `.4.0`), private App Tier (`.5.0`, `.6.0`), and isolated RDS subnets (`.7.0`, `.8.0`) with chained Security Groups (`External ALB → Web → Internal ALB → App → RDS :3306`).',
+        tradeoffs:
+          'Adds NAT Gateway hourly and data-processing costs plus an extra Internal ALB network hop in NGINX `/api/` proxying in exchange for zero public routes to compute or RDS instances.',
+        limits:
+          'Infrastructure was configured via the AWS Console and user-data bootstrap scripts (no `.tf` files are committed in this repo), and the documented database tier runs a single RDS instance without a Multi-AZ standby or read replica.',
+        supportingEvidence: [
+          {
+            label: 'README.md (Networking Design)',
+            url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/README.md#-networking-design`,
+          },
+          {
+            label: 'web-tier-user-data.txt (lines 53–80)',
+            url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt#L53-L80`,
+          },
+          {
+            label: 'Screenshots/ (VPC & ALB captures)',
+            url: `${AWS_REPO_BASE}/tree/${AWS_COMMIT}/Screenshots`,
+          },
+        ],
+        productionImprovements: [
+          'Codify the VPC, route tables, ALBs, ASGs, and RDS subnet groups in Terraform modules for repeatable rebuilds.',
+          'Enable RDS Multi-AZ standby failover, attach AWS WAF on the External ALB, and terminate HTTPS with ACM TLS certificates.',
+        ],
+      },
+      {
+        id: 'adr-aws-02',
+        title: 'ADR-02: Build-time SSM Parameter Store resolution & split frontend/backend CodeDeploy',
+        status: 'Implemented',
+        context:
+          'Express workers (`PORT 3200`) require MySQL connection settings without committing `.env` secrets to Git, and frontend static edits should not force restarts on the Node.js API Auto Scaling Group.',
+        alternatives: [
+          'Store database host and credentials inside a committed `.env` or user-data script',
+          'Bundle React and Node.js into a single CodeDeploy application deploying to shared instances',
+        ],
+        chosenApproach:
+          'Configured independent CodePipeline → CodeBuild (`frontend/buildspec.yml`, `backend/buildspec.yml`) → S3 artifact → CodeDeploy (`appspec.yml`, `restart_nginx.sh`, `start_server.sh`) flows, resolving `/nodeapp/db/*` parameters from SSM Parameter Store inside `backend/buildspec.yml`.',
+        tradeoffs:
+          'Decouples UI and API deployments cleanly, though resolving SSM parameters during CodeBuild packaging requires re-running the backend pipeline whenever database credentials or endpoints rotate.',
+        limits:
+          'As noted in the repository README, IAM service role permissions were kept functional for build/deploy setup and can be tightened further; build-time SSM injection bakes parameters into packaged artifacts rather than fetching secrets dynamically at runtime.',
+        supportingEvidence: [
+          {
+            label: 'backend/buildspec.yml',
+            url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/backend/buildspec.yml`,
+          },
+          {
+            label: 'frontend/buildspec.yml',
+            url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/frontend/buildspec.yml`,
+          },
+          {
+            label: 'appspec.yml',
+            url: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/appspec.yml`,
+          },
+        ],
+        productionImprovements: [
+          'Scope CodeBuild and EC2 instance profile IAM policies strictly to `/nodeapp/db/*` ARNs and specific S3 artifact prefixes.',
+          'Migrate DB credentials to AWS Secrets Manager with automatic rotation and runtime retrieval inside the Node.js startup sequence.',
+        ],
+      },
+    ],
     caseStudy: {
       summary:
         'A multi-AZ three-tier AWS network and CI/CD layout isolating React/NGINX presentation, Node.js/Express application logic, and MySQL persistence behind dual load balancers and Security Group chaining.',
@@ -392,7 +622,7 @@ export const PROJECTS: ProjectRecord[] = [
         explanation:
           'Only the External ALB sits in internet-routed public subnets. NGINX forwards `/api/` traffic to a private Internal ALB, Node.js workers accept requests strictly from that Internal ALB Security Group, and RDS accepts port 3306 traffic strictly from the App Tier inside isolated subnets with no Internet Gateway or NAT route.',
         sourceRef: 'web-tier-user-data.txt & README.md',
-        sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/web-tier-user-data.txt',
+        sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt`,
         focusNode: 'external-alb',
       },
       secondaryDecisions: [
@@ -401,36 +631,36 @@ export const PROJECTS: ProjectRecord[] = [
           detail:
             '`backend/buildspec.yml` resolves `/nodeapp/db/hostname`, `port`, `user`, `name`, and `password` from SSM Parameter Store at build packaging time. (The repository README notes IAM permissions can be tightened further toward least privilege.)',
           sourceRef: 'backend/buildspec.yml',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/backend/buildspec.yml',
+          sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/backend/buildspec.yml`,
         },
         {
           title: 'Independent frontend and backend CodeDeploy rollouts',
           detail:
             'Decoupled `frontend/buildspec.yml` and `backend/buildspec.yml` specs package `appspec.yml` and lifecycle hooks (`restart_nginx.sh`, `start_server.sh`) separately so UI updates do not restart the API tier unnecessarily.',
           sourceRef: 'frontend/buildspec.yml & appspec.yml',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/frontend/buildspec.yml',
+          sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/frontend/buildspec.yml`,
         },
       ],
       evidence: [
         {
           label: 'web-tier-user-data.txt & app-tier-user-data.txt',
           detail: 'EC2 bootstrap scripts installing NGINX (`/api/` proxy to Internal ALB), CloudWatch Log agent configuration, and CodeDeploy agent setup.',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/web-tier-user-data.txt',
+          sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt`,
         },
         {
           label: 'backend/buildspec.yml & configs/db.js',
           detail: 'Node.js 20 build specification fetching `/nodeapp/db/*` from SSM Parameter Store for Express (`PORT 3200`) and RDS MySQL (`3306`).',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/backend/buildspec.yml',
+          sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/backend/buildspec.yml`,
         },
         {
           label: 'frontend/buildspec.yml & scripts/',
           detail: 'React Vite build specification copying `appspec.yml` and `restart_nginx.sh` for CodeDeploy onto Web Tier ASG.',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/main/frontend/buildspec.yml',
+          sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/frontend/buildspec.yml`,
         },
         {
           label: 'Screenshots/ (17 AWS Console Captures)',
           detail: 'AWS console captures showing VPC subnets, route tables, NAT Gateway, External/Internal ALBs, ASG scaling policies, RDS isolation, SSM Parameter Store, and CodePipeline runs.',
-          sourceUrl: 'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/main/Screenshots',
+          sourceUrl: `${AWS_REPO_BASE}/tree/${AWS_COMMIT}/Screenshots`,
         },
       ],
       fullToolchain: [
@@ -449,15 +679,20 @@ export const PROJECTS: ProjectRecord[] = [
   },
 ]
 
+export function getPublishedProjects(): ProjectRecord[] {
+  return PROJECTS.filter((p) => p.published)
+}
+
 export function getResumeProjects(): ProjectRecord[] {
-  return PROJECTS.filter((p) => p.includeInResume)
+  return PROJECTS.filter((p) => p.published && p.includeInResume)
 }
 
 export function getProjectBySlug(slug: string | undefined): ProjectRecord | undefined {
   if (!slug) return undefined
-  return PROJECTS.find((p) => p.slug === slug)
+  return PROJECTS.find((p) => p.published && p.slug === slug)
 }
 
 export function getOtherProject(slug: string): ProjectRecord {
-  return PROJECTS.find((p) => p.slug !== slug) ?? PROJECTS[0]
+  const published = getPublishedProjects()
+  return published.find((p) => p.slug !== slug) ?? published[0]
 }

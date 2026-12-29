@@ -18,6 +18,8 @@ import type {
 } from './types/portfolio'
 import { Navbar } from './components/Navbar'
 import { CommandPalette } from './components/CommandPalette'
+import { NotFoundPage } from './components/NotFoundPage'
+import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { SignalSpine } from './components/SignalSpine'
 import { HeroCover } from './components/HeroCover'
 import { WorkIndex } from './components/WorkIndex'
@@ -62,24 +64,72 @@ function parseTourStep(raw: string | null): number | undefined {
   return undefined
 }
 
-function parseLocation(pathname: string, search: string): RouteState {
+function safeDecodeURIComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
+function parseLocation(pathname: string, search: string, hash = ''): RouteState {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/') {
+    return { kind: 'home' }
+  }
   if (clean === '/lab' || clean.startsWith('/lab/')) {
+    if (clean.startsWith('/lab/')) {
+      const decodedSegment = safeDecodeURIComponent(clean.slice('/lab/'.length))
+      if (decodedSegment === null) {
+        return { kind: 'lab', view: 'home', invalidPath: clean }
+      }
+    }
     const parsedLab = parseLabView(clean) ?? { view: 'home' as LabView, invalidPath: clean }
-    return { kind: 'lab', view: parsedLab.view, invalidPath: parsedLab.invalidPath }
+    const params = new URLSearchParams(search)
+    const demoMode =
+      !parsedLab.invalidPath &&
+      parsedLab.view === 'pipeline' &&
+      params.get('demo') === 'recruiter'
+        ? ('recruiter' as const)
+        : undefined
+    const initialTab =
+      !parsedLab.invalidPath &&
+      parsedLab.view === 'architecture' &&
+      (params.get('view') === 'terraform' || hash === '#terraform')
+        ? ('terraform' as const)
+        : undefined
+    const initialArchId =
+      !parsedLab.invalidPath && parsedLab.view === 'architecture'
+        ? params.get('arch') || undefined
+        : undefined
+    return {
+      kind: 'lab',
+      view: parsedLab.view,
+      invalidPath: parsedLab.invalidPath,
+      demoMode,
+      initialTab,
+      initialArchId,
+    }
   }
   if (clean === '/work/three-tier-aws/sheet') {
     return { kind: 'aws-sheet' }
   }
   if (clean.startsWith('/work/')) {
-    const slug = decodeURIComponent(clean.slice('/work/'.length))
+    const rawSlug = clean.slice('/work/'.length)
+    if (!rawSlug || rawSlug.includes('/')) {
+      return { kind: 'not-found', pathname: clean }
+    }
+    const slug = safeDecodeURIComponent(rawSlug)
+    if (!slug || !getProjectBySlug(slug)) {
+      return { kind: 'not-found', pathname: clean }
+    }
     const params = new URLSearchParams(search)
     const node = params.get('node') || undefined
     const mode = slug === 'three-tier-aws' ? parseAwsMode(params.get('mode')) : undefined
     const tourStep = parseTourStep(params.get('tour'))
     return { kind: 'case-study', slug, node, mode, tourStep }
   }
-  return { kind: 'home' }
+  return { kind: 'not-found', pathname: clean }
 }
 
 function getLabPath(view: LabView): string {
@@ -139,16 +189,25 @@ function scrollToSelectorWithFallback(hash: string, behavior: ScrollBehavior) {
   }
 }
 
-function RouteLoadingFallback({ label, lightPaper = false }: { label: string; lightPaper?: boolean }) {
+function RouteLoadingFallback({
+  label,
+  lightPaper = false,
+  id,
+}: {
+  label: string
+  lightPaper?: boolean
+  id?: string
+}) {
   return (
     <main
-      id="main-content"
+      id={id}
+      tabIndex={id ? -1 : undefined}
       role="status"
       aria-live="polite"
       className={
         lightPaper
-          ? 'min-h-screen bg-[#E6E2D8] py-20 text-[#1A1B18]'
-          : 'min-h-[70vh] bg-[var(--bg-primary)] py-24 text-[var(--text-primary)]'
+          ? 'min-h-screen bg-[#E6E2D8] py-20 text-[#1A1B18] outline-none'
+          : 'min-h-[70vh] bg-[var(--bg-primary)] py-24 text-[var(--text-primary)] outline-none'
       }
     >
       <div className="atlas-container">
@@ -175,7 +234,7 @@ export function App() {
   const { preference, resolvedTheme, setTheme, cycleTheme } = useTheme()
 
   const [route, setRoute] = useState<RouteState>(() =>
-    parseLocation(window.location.pathname, window.location.search),
+    parseLocation(window.location.pathname, window.location.search, window.location.hash),
   )
   const routeRef = useRef<RouteState>(route)
   routeRef.current = route
@@ -184,7 +243,11 @@ export function App() {
   const [pendingLabAction, setPendingLabAction] = useState<LabActionType | undefined>(undefined)
 
   const [playIntro, setPlayIntro] = useState<boolean>(() => {
-    const initial = parseLocation(window.location.pathname, window.location.search)
+    const initial = parseLocation(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    )
     return initial.kind === 'home' && !hasPlayedHeroIntro()
   })
 
@@ -213,7 +276,7 @@ export function App() {
     }
   }, [])
 
-  // Update document title & mark intro played off-home
+  // Update document title, theme-color, & mark intro played off-home
   useEffect(() => {
     if (route.kind === 'lab') {
       document.title = `${getLabPageTitle(route.view, route.invalidPath)} — ${PROFILE.name}`
@@ -230,15 +293,33 @@ export function App() {
         : `Project not found — ${PROFILE.name}`
       markHeroIntroPlayed()
       setPlayIntro(false)
+    } else if (route.kind === 'not-found') {
+      document.title = `Page not found — ${PROFILE.name}`
+      markHeroIntroPlayed()
+      setPlayIntro(false)
     } else {
       document.title = `${PROFILE.name} — ${PROFILE.role}`
     }
   }, [route])
 
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta) return
+    const isLab = route.kind === 'lab'
+    meta.setAttribute(
+      'content',
+      resolvedTheme === 'dark' ? (isLab ? '#080D16' : '#090A0B') : isLab ? '#F3F6FA' : '#F0EFEA',
+    )
+  }, [route.kind, resolvedTheme])
+
   // Sync browser Back / Forward navigation
   useEffect(() => {
     const onPopState = () => {
-      const next = parseLocation(window.location.pathname, window.location.search)
+      const next = parseLocation(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash,
+      )
       if (next.kind === 'home') {
         markHeroIntroPlayed()
         setPlayIntro(false)
@@ -450,14 +531,31 @@ export function App() {
   const handleOpenLab = useCallback((view: LabView = 'home', action?: LabActionType) => {
     markHeroIntroPlayed()
     setPlayIntro(false)
-    const nextState: RouteState = { kind: 'lab', view }
-    const url = getLabPath(view)
+    const targetView: LabView =
+      action === 'start-recruiter-demo'
+        ? 'pipeline'
+        : action === 'open-terraform'
+          ? 'architecture'
+          : view
+    const demoMode = action === 'start-recruiter-demo' ? ('recruiter' as const) : undefined
+    const initialTab = action === 'open-terraform' ? ('terraform' as const) : undefined
+    const nextState: RouteState = {
+      kind: 'lab',
+      view: targetView,
+      ...(demoMode ? { demoMode } : {}),
+      ...(initialTab ? { initialTab } : {}),
+    }
+    const url = demoMode
+      ? '/lab/pipeline?demo=recruiter'
+      : initialTab
+        ? '/lab/architecture?view=terraform'
+        : getLabPath(targetView)
     if (action) {
       setPendingLabAction(action)
     } else {
       setPendingLabAction(undefined)
     }
-    if (window.location.pathname !== url) {
+    if (`${window.location.pathname}${window.location.search}` !== url) {
       window.history.pushState(nextState, '', url)
     }
     routeRef.current = nextState
@@ -566,6 +664,21 @@ export function App() {
   const activeCaseStudy =
     route.kind === 'case-study' ? getProjectBySlug(route.slug) : undefined
 
+  const skipLinkHref =
+    route.kind === 'lab'
+      ? '#lab-main-content'
+      : route.kind === 'home'
+        ? '#work'
+        : '#main-content'
+  const skipLinkText =
+    route.kind === 'lab'
+      ? 'Skip to lab content'
+      : route.kind === 'case-study'
+        ? 'Skip to case study'
+        : route.kind === 'not-found'
+          ? 'Skip to main content'
+          : 'Skip to projects'
+
   if (route.kind === 'aws-sheet') {
     return (
       <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
@@ -582,21 +695,34 @@ export function App() {
           githubUrl={PROFILE.githubUrl}
           linkedinUrl={PROFILE.linkedinUrl}
         />
-        <Suspense
-          fallback={<RouteLoadingFallback label="Loading AWS architecture sheet..." lightPaper />}
+        <RouteErrorBoundary
+          routeLabel="AWS Architecture Sheet"
+          lightPaper
+          mainId="main-content"
+          onReturnHome={() => handleNavigateHome('#top')}
         >
-          <LazyAwsArchitectureSheet
-            onBackToCaseStudy={() => handleOpenCaseStudy('three-tier-aws')}
-          />
-        </Suspense>
+          <Suspense
+            fallback={
+              <RouteLoadingFallback
+                id="main-content"
+                label="Loading AWS architecture sheet..."
+                lightPaper
+              />
+            }
+          >
+            <LazyAwsArchitectureSheet
+              onBackToCaseStudy={() => handleOpenCaseStudy('three-tier-aws')}
+            />
+          </Suspense>
+        </RouteErrorBoundary>
       </MotionConfig>
     )
   }
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <a className="skip-link" href={route.kind === 'home' ? '#work' : '#main-content'}>
-        {route.kind === 'home' ? 'Skip to projects' : 'Skip to case study'}
+      <a className="skip-link" href={skipLinkHref}>
+        {skipLinkText}
       </a>
 
       <Navbar
@@ -626,11 +752,22 @@ export function App() {
       />
 
       {route.kind === 'lab' ? (
-        <div id="main-content">
-          <Suspense fallback={<RouteLoadingFallback label="Loading Engineering Lab..." />}>
+        <RouteErrorBoundary
+          routeLabel="Engineering Lab"
+          mainId="lab-main-content"
+          onReturnHome={() => handleNavigateHome('#top')}
+        >
+          <Suspense
+            fallback={
+              <RouteLoadingFallback id="lab-main-content" label="Loading Engineering Lab..." />
+            }
+          >
             <LazyLabRouteShell
               view={route.view}
               invalidPath={route.invalidPath}
+              demoMode={route.demoMode}
+              initialTab={route.initialTab}
+              initialArchId={route.initialArchId}
               pendingAction={pendingLabAction}
               onConsumePendingAction={handleConsumePendingLabAction}
               onSelectView={handleOpenLab}
@@ -645,61 +782,62 @@ export function App() {
               reducedMotion={reducedMotion}
             />
           </Suspense>
-        </div>
+        </RouteErrorBoundary>
       ) : route.kind === 'case-study' ? (
-        <div id="main-content">
+        <div id="main-content" tabIndex={-1} className="outline-none">
           {activeCaseStudy ? (
-            <Suspense
-              fallback={<RouteLoadingFallback label={`Loading ${activeCaseStudy.title}...`} />}
+            <RouteErrorBoundary
+              routeLabel={activeCaseStudy.title}
+              onReturnHome={() => handleNavigateHome('#top')}
             >
-              <LazyCaseStudyPage
-                project={activeCaseStudy}
-                selectedNode={route.node}
-                initialAwsMode={route.mode ?? 'request'}
-                initialTourStep={route.tourStep}
-                onSelectNode={handleSelectCaseStudyNode}
-                onChangeAwsMode={handleChangeAwsMode}
-                onChangeTourStep={handleChangeTourStep}
-                onBackToWork={handleBackToWork}
-                onOpenProject={handleOpenCaseStudy}
-                onOpenSheetView={handleOpenAwsSheet}
-                onGoContact={() => handleNavigateHome('#contact')}
-                reducedMotion={reducedMotion}
-              />
-            </Suspense>
+              <Suspense
+                fallback={<RouteLoadingFallback label={`Loading ${activeCaseStudy.title}...`} />}
+              >
+                <LazyCaseStudyPage
+                  project={activeCaseStudy}
+                  selectedNode={route.node}
+                  initialAwsMode={route.mode ?? 'request'}
+                  initialTourStep={route.tourStep}
+                  onSelectNode={handleSelectCaseStudyNode}
+                  onChangeAwsMode={handleChangeAwsMode}
+                  onChangeTourStep={handleChangeTourStep}
+                  onBackToWork={handleBackToWork}
+                  onOpenProject={handleOpenCaseStudy}
+                  onOpenSheetView={handleOpenAwsSheet}
+                  onGoContact={() => handleNavigateHome('#contact')}
+                  reducedMotion={reducedMotion}
+                />
+              </Suspense>
+            </RouteErrorBoundary>
           ) : (
-            <main className="min-h-[70vh] bg-[var(--bg-primary)] py-20 text-[var(--text-primary)]">
-              <div className="atlas-container max-w-2xl">
-                <h1 className="font-display text-4xl font-bold tracking-tight">
-                  Project not found
-                </h1>
-                <p className="atlas-prose mt-4 text-[var(--text-secondary)]">
-                  The requested route does not match one of the two active case studies in this portfolio.
-                </p>
-                <a
-                  href="/#work"
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                    e.preventDefault()
-                    handleBackToWork()
-                  }}
-                  className="mt-6 inline-flex min-h-[44px] items-center rounded-md bg-[var(--text-primary)] px-5 font-sans text-[14px] font-medium text-[var(--bg-primary)] transition-colors duration-150 hover:bg-[var(--accent-signal)] hover:text-[var(--accent-on-signal)]"
-                >
-                  Return to projects
-                </a>
-              </div>
-            </main>
+            <NotFoundPage
+              pathname={window.location.pathname}
+              onNavigateHome={handleNavigateHome}
+              onOpenLab={(view) => handleOpenLab(view ?? 'home')}
+            />
           )}
           <ContactFooter
             onBackToTop={() => handleNavigateHome('#top')}
             reducedMotion={reducedMotion}
           />
         </div>
+      ) : route.kind === 'not-found' ? (
+        <>
+          <NotFoundPage
+            pathname={route.pathname}
+            onNavigateHome={handleNavigateHome}
+            onOpenLab={(view) => handleOpenLab(view ?? 'home')}
+          />
+          <ContactFooter
+            onBackToTop={() => handleNavigateHome('#top')}
+            reducedMotion={reducedMotion}
+          />
+        </>
       ) : (
         <>
           <SignalSpine onNavigateSection={(hash) => handleNavigateHome(hash)} />
 
-          <main id="main-content">
+          <main id="main-content" tabIndex={-1} className="outline-none">
             <HeroCover
               playIntro={playIntro}
               onIntroComplete={() => {

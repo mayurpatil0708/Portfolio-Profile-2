@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Command, Menu, Monitor, Moon, Sun, X } from 'lucide-react'
 import { Monogram } from './Monogram'
+import { ResumeLink } from './ResumeLink'
 import { PROFILE } from '../data/profile'
 import type { NavbarProps, ThemePreference } from '../types/portfolio'
 
@@ -116,7 +117,7 @@ export function Navbar({
         container.querySelectorAll<HTMLElement>(
           'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
-      )
+      ).filter((el) => el.getClientRects().length > 0)
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,7 +132,10 @@ export function Navbar({
 
       if (e.key === 'Tab') {
         const focusables = getFocusable()
-        if (focusables.length === 0) return
+        if (focusables.length === 0) {
+          e.preventDefault()
+          return
+        }
         const first = focusables[0]
         const last = focusables[focusables.length - 1]
         if (e.shiftKey) {
@@ -146,6 +150,17 @@ export function Navbar({
       }
     }
 
+    const onMouseDown = (e: MouseEvent) => {
+      const container = mobileOverlayRef.current
+      if (!container) return
+      if (!container.contains(e.target as Node)) {
+        setMenuOpen(false)
+        window.requestAnimationFrame(() => {
+          menuButtonRef.current?.focus()
+        })
+      }
+    }
+
     const onResize = () => {
       if (window.innerWidth >= 1024) {
         setMenuOpen(false)
@@ -154,6 +169,7 @@ export function Navbar({
     }
 
     document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onMouseDown)
     window.addEventListener('resize', onResize, { passive: true })
     const frameId = window.requestAnimationFrame(() => {
       firstMobileLinkRef.current?.focus()
@@ -162,6 +178,7 @@ export function Navbar({
     return () => {
       window.cancelAnimationFrame(frameId)
       document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onMouseDown)
       window.removeEventListener('resize', onResize)
       document.body.style.overflow = previousOverflow
     }
@@ -216,8 +233,9 @@ export function Navbar({
             {/* Brand Home Link */}
             <a
               href="/"
+              aria-current={activeRouteKind === 'home' && activeSection === '' ? 'location' : undefined}
               onClick={(e) => handleLinkClick(e, '#top')}
-              className="group inline-flex min-h-[44px] items-center gap-2.5 text-[var(--text-primary)] transition-colors duration-150 hover:text-[var(--accent-signal-ink)]"
+              className="group inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2.5 text-[var(--text-primary)] transition-colors duration-150 hover:text-[var(--accent-signal-ink)] min-[380px]:justify-start"
               aria-label="Mayur Patil, return to top"
             >
               <Monogram className="h-7 w-7 shrink-0" />
@@ -256,8 +274,10 @@ export function Navbar({
               })}
             </nav>
 
-            {/* Desktop Controls: 3-Way Theme Switcher + Command Palette */}
+            {/* Desktop Controls: Conditional Résumé + 3-Way Theme Switcher + Command Palette */}
             <div className="hidden items-center gap-2 lg:flex">
+              <ResumeLink variant="nav" />
+
               <div
                 role="group"
                 aria-label={`Color theme (${themePreference} selected, currently ${resolvedTheme})`}
@@ -366,96 +386,117 @@ export function Navbar({
       {/* Full-Screen Accessible Mobile Overlay Menu */}
       {menuOpen && (
         <div
-          ref={mobileOverlayRef}
-          id="mobile-atlas-nav"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile navigation menu"
-          className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-[var(--bg-primary)] text-[var(--text-primary)] lg:hidden"
+          className="fixed inset-0 z-[70] flex justify-end bg-black/55 backdrop-blur-sm lg:hidden"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              closeMenuAndRestoreFocus()
+            }
+          }}
         >
-          <div className="atlas-container flex h-[60px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)]">
-            <span className="inline-flex items-center gap-2.5 font-sans text-[15px] font-medium">
-              <Monogram className="h-7 w-7 shrink-0" />
-              {PROFILE.name}
-            </span>
-            <button
-              type="button"
-              onClick={closeMenuAndRestoreFocus}
-              aria-label="Close navigation menu"
-              className="inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 font-sans text-[14px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
-            >
-              <span>Close</span>
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="atlas-container flex flex-1 flex-col justify-between py-6">
-            <nav aria-label="Mobile navigation links" className="flex flex-col">
-              {NAV_ITEMS.map((item, idx) => (
-                <a
-                  key={item.href}
-                  ref={idx === 0 ? firstMobileLinkRef : undefined}
-                  href={item.href.startsWith('/') ? item.href : `/${item.href}`}
-                  onClick={(e) => handleLinkClick(e, item.href)}
-                  className="flex min-h-[52px] items-center justify-between border-b border-[var(--border-hairline)] font-display text-[22px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] transition-colors duration-150 hover:text-[var(--accent-signal-ink)]"
-                >
-                  <span>{item.href === '/lab' ? 'Engineering Lab' : item.label}</span>
-                  <span className="font-mono text-[14px] text-[var(--text-secondary)]" aria-hidden="true">
-                    →
-                  </span>
-                </a>
-              ))}
-            </nav>
-
-            <div className="mt-8 space-y-5 border-t border-[var(--border-hairline)] pt-6">
-              <div>
-                <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                  Color Theme ({resolvedTheme})
-                </p>
-                <div
-                  role="group"
-                  aria-label="Mobile color theme selector"
-                  className="grid grid-cols-3 gap-2"
-                >
-                  {THEME_OPTIONS.map(({ value, label, Icon }) => {
-                    const active = themePreference === value
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => onSetTheme(value)}
-                        aria-pressed={active}
-                        aria-label={`Switch theme to ${label}`}
-                        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border px-3 font-sans text-[13.5px] font-medium transition-colors duration-150 ${
-                          active
-                            ? 'border-[var(--accent-signal)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
+          <div
+            ref={mobileOverlayRef}
+            id="mobile-atlas-nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation menu"
+            className="flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-[var(--border-hairline)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-2xl"
+          >
+            <div className="atlas-container flex h-[60px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)]">
+              <span className="inline-flex items-center gap-2.5 font-sans text-[15px] font-medium">
+                <Monogram className="h-7 w-7 shrink-0" />
+                {PROFILE.name}
+              </span>
               <button
                 type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onOpenCommandPalette()
-                }}
-                className="flex min-h-[48px] w-full items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 font-sans text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)]"
+                onClick={closeMenuAndRestoreFocus}
+                aria-label="Close navigation menu"
+                className="inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 font-sans text-[14px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
               >
-                <span className="inline-flex items-center gap-2.5">
-                  <Command className="h-4 w-4 text-[var(--accent-signal-ink)]" aria-hidden="true" />
-                  Open Command Palette
-                </span>
-                <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                  Ctrl+K / ⌘K
-                </kbd>
+                <span>Close</span>
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
+            </div>
+
+            <div className="atlas-container flex flex-1 flex-col justify-between py-6">
+              <nav aria-label="Mobile navigation links" className="flex flex-col">
+                {NAV_ITEMS.map((item, idx) => {
+                  const isActive = activeSection === item.href
+                  return (
+                    <a
+                      key={item.href}
+                      ref={idx === 0 ? firstMobileLinkRef : undefined}
+                      href={item.href.startsWith('/') ? item.href : `/${item.href}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={(e) => handleLinkClick(e, item.href)}
+                      className={`flex min-h-[52px] items-center justify-between border-b border-[var(--border-hairline)] font-display text-[22px] font-semibold tracking-[-0.02em] transition-colors duration-150 hover:text-[var(--accent-signal-ink)] ${
+                        isActive ? 'text-[var(--accent-signal-ink)]' : 'text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>{item.href === '/lab' ? 'Engineering Lab' : item.label}</span>
+                      <span className="font-mono text-[14px] text-[var(--text-secondary)]" aria-hidden="true">
+                        →
+                      </span>
+                    </a>
+                  )
+                })}
+              </nav>
+
+              <div className="mt-8 space-y-5 border-t border-[var(--border-hairline)] pt-6">
+                <div>
+                  <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                    Color Theme ({resolvedTheme})
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Mobile color theme selector"
+                    className="grid grid-cols-3 gap-2"
+                  >
+                    {THEME_OPTIONS.map(({ value, label, Icon }) => {
+                      const active = themePreference === value
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => onSetTheme(value)}
+                          aria-pressed={active}
+                          aria-label={`Switch theme to ${label}`}
+                          className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border px-3 font-sans text-[13.5px] font-medium transition-colors duration-150 ${
+                            active
+                              ? 'border-[var(--accent-signal)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenCommandPalette()
+                  }}
+                  className="flex min-h-[48px] w-full items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 font-sans text-[14.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)]"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Command className="h-4 w-4 text-[var(--accent-signal-ink)]" aria-hidden="true" />
+                    Open Command Palette
+                  </span>
+                  <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                    Ctrl+K / ⌘K
+                  </kbd>
+                </button>
+
+                <ResumeLink
+                  variant="nav"
+                  className="w-full justify-center min-h-[48px]"
+                  onClick={() => setMenuOpen(false)}
+                />
+              </div>
             </div>
           </div>
         </div>

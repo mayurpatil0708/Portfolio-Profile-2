@@ -91,6 +91,7 @@ function findLeastLoadedNode(
 }
 
 function isPodServiceEligible(pod: PodState, nodes: readonly WorkerNodeState[]): boolean {
+  if (pod.waitingReason) return false
   if (pod.phase !== 'Running' || !pod.ready || pod.readinessFailed) return false
   if (pod.nodeId === null) return false
   const node = nodes.find((n) => n.id === pod.nodeId)
@@ -562,6 +563,13 @@ function handleTick(state: ClusterState): ClusterState {
     }
 
     pod.ageTicks += 1
+
+    if (pod.waitingReason === 'CrashLoopBackOff' || pod.waitingReason === 'ImagePullBackOff') {
+      pod.ready = false
+      pod.phaseTicks += 1
+      nextPods.push(pod)
+      continue
+    }
 
     if (pod.phase === 'Pending') {
       const node = findLeastLoadedNode(next.nodes, workingPods.filter((p) => !removedPodIds.has(p.id)))
@@ -1164,6 +1172,247 @@ export function clusterReducer(state: ClusterState, action: SimAction): ClusterS
       return next
     }
 
+    case 'SEED_INCIDENT_POD': {
+      const activeRs = getActiveReplicaSet(state)
+      if (!activeRs) return state
+      const livePods = state.pods.filter((p) => p.phase !== 'Terminating')
+      let next = state
+      let targetPod = livePods[0]
+      if (!targetPod) {
+        const created = createPendingPod(next, activeRs)
+        next = created.state
+        targetPod = created.pod
+      }
+      const fallbackNode = next.nodes.find((n) => n.ready)?.id ?? null
+      const badImageTag = action.imageTag?.trim() || 'mayur-lab/web-app:v99-typo'
+
+      const updatedPods = next.pods.map((pod) => {
+        if (pod.id !== targetPod!.id) return pod
+        if (action.incident === 'crashloop') {
+          return {
+            ...pod,
+            nodeId: pod.nodeId ?? fallbackNode,
+            phase: 'Unavailable' as const,
+            ready: false,
+            readinessFailed: false,
+            waitingReason: 'CrashLoopBackOff' as const,
+            restarts: Math.max(4, pod.restarts),
+            envVars: {},
+            imageTag: pod.imageTag ?? VERSION_IMAGE_MAP[pod.version],
+            phaseTicks: 0,
+          }
+        }
+        return {
+          ...pod,
+          nodeId: pod.nodeId ?? fallbackNode,
+          phase: 'Pending' as const,
+          ready: false,
+          readinessFailed: false,
+          waitingReason: 'ImagePullBackOff' as const,
+          imageTag: badImageTag,
+          restarts: 0,
+          phaseTicks: 0,
+        }
+      })
+
+      next = {
+        ...next,
+        pods: updatedPods,
+        selectedResource: { kind: 'Pod', id: targetPod.id },
+      }
+
+      if (action.incident === 'crashloop') {
+        return appendEvent(
+          next,
+          'Warning',
+          'BackOff',
+          `pod/${targetPod.name}`,
+          `Back-off restarting failed container ${next.deploymentName} in pod ${targetPod.name} (Error: missing CONFIG_MODE env var).`,
+        )
+      }
+      return appendEvent(
+        next,
+        'Warning',
+        'Failed',
+        `pod/${targetPod.name}`,
+        `ErrImagePull: failed to pull image "${badImageTag}" — manifest unknown (ImagePullBackOff).`,
+      )
+    }
+
+    case 'PATCH_POD_CONFIG': {
+      const sanitizedEnv: Record<string, string> = {}
+      for (const [k, v] of Object.entries(action.envVars).slice(0, 16)) {
+        const key = k.trim()
+        if (key.length > 0 && key.length <= 64) {
+          sanitizedEnv[key] = String(v).slice(0, 256)
+        }
+      }
+      const ref = action.podIdOrName?.trim()
+      const matchAll = !ref || ref === 'all'
+      const matchedPod = matchAll ? undefined : findPodByRefOrPrefix(state, ref)
+      if (!matchAll && !matchedPod) {
+        return appendEvent(
+          state,
+          'Warning',
+          'NotFound',
+          `pod/${ref}`,
+          `Pod "${ref}" was not found in namespace ${state.namespace}.`,
+        )
+      }
+
+      const fallbackNode = state.nodes.find((n) => n.ready)?.id ?? null
+      let clearedCrashLoopCount = 0
+      const nextPods = state.pods.map((pod) => {
+        if (pod.phase === 'Terminating') return pod
+        if (!matchAll && pod.id !== matchedPod!.id) return pod
+        const mergedEnv = { ...(pod.envVars ?? {}), ...sanitizedEnv }
+        const hasConfigMode =
+          typeof mergedEnv.CONFIG_MODE === 'string' && mergedEnv.CONFIG_MODE.trim().length > 0
+        if (pod.waitingReason === 'CrashLoopBackOff' && hasConfigMode) {
+          clearedCrashLoopCount += 1
+          const { waitingReason: _drop, ...rest } = pod
+          return {
+            ...rest,
+            envVars: mergedEnv,
+            nodeId: pod.nodeId ?? fallbackNode,
+            phase: 'Starting' as const,
+            ready: false,
+            readinessFailed: false,
+            phaseTicks: 0,
+          }
+        }
+        return {
+          ...pod,
+          envVars: mergedEnv,
+        }
+      })
+
+      const envSummary = Object.entries(sanitizedEnv)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ')
+      const targetObj = matchedPod ? `pod/${matchedPod.name}` : `deployment/${state.deploymentName}`
+      const next: ClusterState = {
+        ...state,
+        pods: nextPods,
+        lastChangedYamlFields: ['spec.template.spec.containers[0].env'],
+      }
+      return appendEvent(
+        next,
+        'Normal',
+        'ConfigPatched',
+        targetObj,
+        clearedCrashLoopCount > 0
+          ? `Patched env (${envSummary}) on ${targetObj}; cleared CrashLoopBackOff on ${clearedCrashLoopCount} pod(s) and restarted container.`
+          : `Patched env (${envSummary}) on ${targetObj}.`,
+      )
+    }
+
+    case 'SET_DEPLOYMENT_IMAGE': {
+      const tag = action.imageTag.trim().slice(0, 128)
+      const lowerTag = tag.toLowerCase()
+      const hasBadSegment =
+        !tag ||
+        /\s/.test(tag) ||
+        !tag.includes(':') ||
+        lowerTag.includes('typo') ||
+        lowerTag.includes('v99') ||
+        lowerTag.includes('invalid') ||
+        lowerTag.includes('missing') ||
+        lowerTag.endsWith(':')
+
+      if (hasBadSegment) {
+        return appendEvent(
+          state,
+          'Warning',
+          'ErrImagePull',
+          `deployment/${state.deploymentName}`,
+          `Failed to pull image "${tag}": ErrImagePull (invalid or missing registry tag; try ghcr.io/mayur-lab/web-app:v2).`,
+        )
+      }
+
+      const inferredVersion: PodVersion =
+        action.version ??
+        (lowerTag.endsWith(':v3')
+          ? 'v3'
+          : lowerTag.endsWith(':v2')
+            ? 'v2'
+            : lowerTag.endsWith(':v1')
+              ? 'v1'
+              : state.targetVersion)
+
+      const activeRs = getActiveReplicaSet(state)
+      const fallbackNode = state.nodes.find((n) => n.ready)?.id ?? null
+      const nextRevision = state.revision + 1
+      let restartedImagePullCount = 0
+
+      const nextPods = state.pods.map((pod) => {
+        if (pod.phase === 'Terminating') return pod
+        if (pod.waitingReason === 'ImagePullBackOff') {
+          restartedImagePullCount += 1
+          const { waitingReason: _drop, ...rest } = pod
+          return {
+            ...rest,
+            version: inferredVersion,
+            imageTag: tag,
+            nodeId: pod.nodeId ?? fallbackNode,
+            phase: 'Starting' as const,
+            ready: false,
+            readinessFailed: false,
+            phaseTicks: 0,
+          }
+        }
+        return {
+          ...pod,
+          version: inferredVersion,
+          imageTag: tag,
+        }
+      })
+
+      const updatedReplicaSets = state.replicaSets.map((rs) =>
+        activeRs && rs.id === activeRs.id
+          ? { ...rs, version: inferredVersion, desiredReplicas: state.desiredReplicas }
+          : { ...rs, isActive: false, desiredReplicas: 0 },
+      )
+
+      const hasStartingOrPending = nextPods.some(
+        (p) => p.phase === 'Starting' || p.phase === 'Pending',
+      )
+      const prevVersion =
+        inferredVersion !== state.activeVersion ? state.activeVersion : state.previousVersion
+
+      const next: ClusterState = {
+        ...state,
+        activeVersion: inferredVersion,
+        targetVersion: inferredVersion,
+        previousVersion: prevVersion,
+        revision: nextRevision,
+        rolloutStatus: hasStartingOrPending ? 'rolling' : 'complete',
+        failNextRolloutReadiness: false,
+        replicaSets: updatedReplicaSets,
+        pods: nextPods,
+        rolloutHistory: [
+          ...state.rolloutHistory,
+          {
+            revision: nextRevision,
+            version: inferredVersion,
+            note: `Updated image to ${tag}`,
+            atTick: state.tick,
+          },
+        ],
+        lastChangedYamlFields: ['spec.template.spec.containers[0].image'],
+      }
+
+      return appendEvent(
+        next,
+        'Normal',
+        'ImageUpdated',
+        `deployment/${state.deploymentName}`,
+        restartedImagePullCount > 0
+          ? `Updated deployment/${state.deploymentName} image to ${tag}; cleared ImagePullBackOff on ${restartedImagePullCount} pod(s).`
+          : `Updated deployment/${state.deploymentName} image to ${tag}.`,
+      )
+    }
+
     case 'SET_SPEED':
       return { ...state, speed: action.speed }
 
@@ -1283,6 +1532,14 @@ status:
   if (target.kind === 'Pod') {
     const pod = findPodByIdOrName(state, target.id)
     if (pod) {
+      const envEntries = pod.envVars ? Object.entries(pod.envVars) : []
+      const envBlock =
+        envEntries.length > 0
+          ? `\n      env:\n${envEntries.map(([k, v]) => `        - name: ${k}\n          value: "${v}"`).join('\n')}`
+          : ''
+      const podConditionReason =
+        pod.waitingReason ??
+        (pod.readinessFailed ? 'ReadinessProbeFailed' : pod.ready ? 'ContainersReady' : pod.phase)
       return `${header}apiVersion: v1
 kind: Pod
 metadata:
@@ -1295,9 +1552,9 @@ spec:
   nodeName: ${pod.nodeId ?? 'unscheduled'}
   containers:
     - name: web
-      image: ${VERSION_IMAGE_MAP[pod.version]}
+      image: ${pod.imageTag ?? VERSION_IMAGE_MAP[pod.version]}
       ports:
-        - containerPort: 8080
+        - containerPort: 8080${envBlock}
       readinessProbe:
         httpGet:
           path: /health
@@ -1307,7 +1564,7 @@ status:
   conditions:
     - type: Ready
       status: "${pod.ready ? 'True' : 'False'}"
-      reason: ${pod.readinessFailed ? 'ReadinessProbeFailed' : pod.ready ? 'ContainersReady' : pod.phase}
+      reason: ${podConditionReason}
   restartCount: ${pod.restarts}
 `
     }
@@ -1378,11 +1635,21 @@ export function getPodLogs(
 
   const lines: string[] = [
     `[SIMULATED] pod/${pod.name} ns=${state.namespace} version=${pod.version} node=${pod.nodeId ?? 'unscheduled'} restarts=${pod.restarts}`,
-    `${formatTickTimestamp(Math.max(0, state.tick - pod.ageTicks))} INFO  boot    Starting ${VERSION_IMAGE_MAP[pod.version]}`,
+    `${formatTickTimestamp(Math.max(0, state.tick - pod.ageTicks))} INFO  boot    Starting ${pod.imageTag ?? VERSION_IMAGE_MAP[pod.version]}`,
     `${formatTickTimestamp(Math.max(0, state.tick - pod.ageTicks))} INFO  config  Loaded illustrative defaults for service=${state.serviceName}`,
   ]
 
-  if (pod.phase === 'Pending') {
+  if (pod.waitingReason === 'CrashLoopBackOff') {
+    lines.push(
+      `${formatTickTimestamp(state.tick)} ERROR config  Error: missing CONFIG_MODE env var — process exited with code 1`,
+      `${formatTickTimestamp(state.tick)} WARN  kubelet Back-off restarting failed container ${state.deploymentName} (CrashLoopBackOff, restarts=${pod.restarts})`,
+    )
+  } else if (pod.waitingReason === 'ImagePullBackOff') {
+    lines.push(
+      `${formatTickTimestamp(state.tick)} ERROR image   ErrImagePull: failed to pull "${pod.imageTag ?? 'mayur-lab/web-app:v99-typo'}" — manifest unknown`,
+      `${formatTickTimestamp(state.tick)} WARN  kubelet Back-off pulling image "${pod.imageTag ?? 'mayur-lab/web-app:v99-typo'}" (ImagePullBackOff)`,
+    )
+  } else if (pod.phase === 'Pending') {
     lines.push(
       `${formatTickTimestamp(state.tick)} WARN  sched   Awaiting worker node with available pod capacity (desired=${state.desiredReplicas})`,
     )
@@ -1489,7 +1756,7 @@ export function getTopMetrics(state: ClusterState): TopMetricsResult {
     let cpuMillicores = 0
     let memoryMi = 0
 
-    if (pod.phase === 'Pending') {
+    if (pod.waitingReason || pod.phase === 'Pending') {
       cpuMillicores = 0
       memoryMi = 0
     } else if (pod.phase === 'Starting') {

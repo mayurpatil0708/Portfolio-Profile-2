@@ -21,7 +21,23 @@ function readSystemDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-function applyDocumentTheme(preference: ThemePreference, resolved: ResolvedTheme) {
+function isLabPathname(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/'
+  return clean === '/lab' || clean.startsWith('/lab/')
+}
+
+function resolveThemeColor(resolved: ResolvedTheme, isLabRoute: boolean): string {
+  if (isLabRoute) {
+    return resolved === 'dark' ? '#080D16' : '#F3F6FA'
+  }
+  return resolved === 'dark' ? '#090A0B' : '#F0EFEA'
+}
+
+function applyDocumentTheme(
+  preference: ThemePreference,
+  resolved: ResolvedTheme,
+  isLabRoute: boolean,
+) {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   root.dataset.theme = resolved
@@ -29,16 +45,20 @@ function applyDocumentTheme(preference: ThemePreference, resolved: ResolvedTheme
   root.style.colorScheme = resolved
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (meta) {
-    meta.setAttribute('content', resolved === 'dark' ? '#090A0B' : '#F0EFEA')
+    meta.setAttribute('content', resolveThemeColor(resolved, isLabRoute))
   }
 }
 
 export function useTheme(): UseThemeReturn {
   const [preference, setPreference] = useState<ThemePreference>(() => readStoredPreference())
   const [systemDark, setSystemDark] = useState<boolean>(() => readSystemDark())
+  const [routeVersion, setRouteVersion] = useState(0)
 
   const resolvedTheme: ResolvedTheme =
     preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
+
+  const isLabRoute =
+    typeof window !== 'undefined' ? isLabPathname(window.location.pathname) : false
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -59,13 +79,36 @@ export function useTheme(): UseThemeReturn {
   }, [])
 
   useEffect(() => {
-    applyDocumentTheme(preference, resolvedTheme)
-  }, [preference, resolvedTheme])
+    if (typeof window === 'undefined') return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return
+      setPreference(readStoredPreference())
+    }
+    const onRouteChange = () => {
+      setRouteVersion((prev) => prev + 1)
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('popstate', onRouteChange)
+    window.addEventListener('hashchange', onRouteChange)
+    window.addEventListener('portfolio-navigate-lab', onRouteChange)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('popstate', onRouteChange)
+      window.removeEventListener('hashchange', onRouteChange)
+      window.removeEventListener('portfolio-navigate-lab', onRouteChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    applyDocumentTheme(preference, resolvedTheme, isLabRoute)
+  }, [preference, resolvedTheme, isLabRoute, routeVersion])
 
   const setTheme = useCallback((pref: ThemePreference) => {
-    setPreference(pref)
+    const normalized: ThemePreference =
+      pref === 'dark' || pref === 'light' || pref === 'system' ? pref : 'system'
+    setPreference(normalized)
     try {
-      window.localStorage.setItem(STORAGE_KEY, pref)
+      window.localStorage.setItem(STORAGE_KEY, normalized)
     } catch {
       // Ignore storage write failure
     }

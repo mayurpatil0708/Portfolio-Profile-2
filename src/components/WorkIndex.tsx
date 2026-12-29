@@ -1,27 +1,40 @@
 import { useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronDown, Compass, Layers, ShieldAlert } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  Compass,
+  FileDown,
+  Layers,
+  ShieldAlert,
+} from 'lucide-react'
 import { PROJECTS } from '../data/projects'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { ProjectDiagram } from './diagrams/ProjectDiagram'
+import { ShareControl } from './ShareControl'
+import { TermTooltip } from './TermTooltip'
 import type { WorkIndexProps } from '../types/portfolio'
 
 const EKS_NARRATIVE_MILESTONES = [
   {
     stage: '03',
     title: 'Infrastructure provisioning',
-    detail: 'EKS_TERRAFORM/ parameterized apply/destroy pipeline with S3 remote state isolated from app commits.',
+    detail:
+      'EKS_TERRAFORM/ parameterized apply/destroy pipeline with S3 remote state isolated from app commits.',
     node: 'terraform',
   },
   {
     stage: '04',
     title: 'Security verification',
-    detail: 'Enforcing SonarQube Quality Gate (/sonarqube-webhook/) paired with OWASP & Trivy FS/Image reports.',
+    detail:
+      'Enforcing SonarQube Quality Gate (/sonarqube-webhook/) paired with OWASP & Trivy FS/Image reports.',
     node: 'sonarqube',
   },
   {
     stage: '05',
     title: 'Container deployment',
-    detail: 'Two-stage node:20-alpine → nginx:stable-alpine image pushed to Docker Hub and rolled onto EKS.',
+    detail:
+      'Two-stage node:20-alpine → nginx:stable-alpine image pushed to Docker Hub and rolled onto EKS.',
     node: 'eks',
   },
 ] as const
@@ -29,6 +42,10 @@ const EKS_NARRATIVE_MILESTONES = [
 export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const [expandedDiagrams, setExpandedDiagrams] = useState<Record<string, boolean>>({})
+
+  const publishedProjects = PROJECTS.filter(
+    (project) => !('published' in project) || (project as { published?: boolean }).published !== false,
+  )
 
   const toggleDiagram = (slug: string) => {
     setExpandedDiagrams((prev) => ({ ...prev, [slug]: !prev[slug] }))
@@ -40,10 +57,20 @@ export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
       className="border-b border-[var(--border-hairline)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
     >
       <div className="atlas-container divide-y divide-[var(--border-hairline)]">
-        {PROJECTS.map((project, index) => {
+        {publishedProjects.map((project, index) => {
           const isDiagramExpanded = Boolean(expandedDiagrams[project.slug])
           const showFullDiagram = isDesktop || isDiagramExpanded
           const panelId = `work-architecture-${project.slug}`
+
+          const brief = project.brief as typeof project.brief & {
+            problem?: string
+            tools?: string[]
+            outcome?: string
+          }
+          const problemText = brief.problem ?? project.caseStudy.problem ?? brief.whatIBuilt
+          const contributionText = brief.personalContribution
+          const toolsList = brief.tools ?? project.caseStudy.fullToolchain.slice(0, 6)
+          const outcomeText = brief.outcome ?? brief.whatIBuilt
 
           return (
             <article
@@ -54,8 +81,8 @@ export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
                 project.includeInResume ? '' : 'print:hidden'
               }`}
             >
-              {/* Spread Header: Editorial Title + Lead Sentence + Decision Badge + Single-Row Action Bar */}
-              <div className="mb-5 md:mb-7">
+              {/* Spread Header: Editorial Title + Lead Sentence */}
+              <div className="mb-5 md:mb-6">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--accent-signal-ink)]">
                     0{index + 1} · {project.category}
@@ -82,18 +109,74 @@ export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
                   {project.leadSentence}
                 </p>
 
-                {/* Key engineering decision badge (concise scannable summary on mobile & desktop) */}
-                <p className="mt-3 inline-flex max-w-full items-start gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11.5px] leading-[1.4] text-[var(--text-primary)] md:hidden">
-                  <span className="shrink-0 font-semibold uppercase tracking-[0.05em] text-[var(--accent-signal-ink)]">
-                    Key decision:
-                  </span>
-                  <span className="text-[var(--text-secondary)]">
-                    {project.caseStudy.keyDecision.claim}
-                  </span>
-                </p>
+                {/* Structured 4-part Recruiter Brief: Problem, Contribution, Tools, Outcome */}
+                <dl className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="min-w-0">
+                    <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-signal-ink)]">
+                      Problem
+                    </dt>
+                    <dd className="mt-1 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                      {problemText}
+                    </dd>
+                  </div>
 
-                {/* Balanced single-row desktop action bar (zero orphan wrapping at 1440px/1920px) */}
-                <div className="mt-4 flex flex-wrap items-center gap-2.5 md:mt-5 md:gap-4 lg:flex-nowrap">
+                  <div className="min-w-0">
+                    <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-signal-ink)]">
+                      Mayur&apos;s contribution
+                    </dt>
+                    <dd className="mt-1 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                      {contributionText}
+                    </dd>
+                  </div>
+
+                  <div className="min-w-0">
+                    <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-signal-ink)]">
+                      Tools
+                    </dt>
+                    <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                      {toolsList.map((tool) => (
+                        <span
+                          key={tool}
+                          className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+                        >
+                          {tool}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+
+                  <div className="min-w-0">
+                    <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-signal-ink)]">
+                      Outcome
+                    </dt>
+                    <dd className="mt-1 font-sans text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
+                      {outcomeText}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Inline glossary cue for key architecture concepts */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11.5px] text-[var(--text-secondary)]">
+                  <span className="uppercase tracking-[0.05em]">Key concepts:</span>
+                  {project.slug === 'devsecops-on-eks' ? (
+                    <>
+                      <TermTooltip term="Quality Gate" />
+                      <span aria-hidden="true">·</span>
+                      <TermTooltip term="Readiness Probe" />
+                    </>
+                  ) : (
+                    <>
+                      <TermTooltip term="Multi-AZ" />
+                      <span aria-hidden="true">·</span>
+                      <TermTooltip term="ASG" />
+                      <span aria-hidden="true">·</span>
+                      <TermTooltip term="NAT Gateway" />
+                    </>
+                  )}
+                </div>
+
+                {/* Primary Evidence CTA + Compact Secondary Access */}
+                <div className="mt-4 flex flex-wrap items-center gap-2.5 md:mt-5 md:gap-3">
                   <a
                     href={`/work/${project.slug}`}
                     data-case-link={`work-${project.slug}`}
@@ -102,9 +185,9 @@ export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
                       e.preventDefault()
                       onOpenCaseStudy(project.slug, { initiatorKey: `work-${project.slug}` })
                     }}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[var(--text-primary)] px-4 font-sans text-[14px] font-medium whitespace-nowrap text-[var(--bg-primary)] transition-colors duration-150 hover:bg-[var(--accent-signal)] hover:text-[var(--accent-on-signal)] sm:px-5"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[var(--accent-signal)] px-4 font-sans text-[14px] font-semibold whitespace-nowrap text-[var(--accent-on-signal)] transition-opacity duration-150 hover:opacity-90 sm:px-5"
                   >
-                    Read case study
+                    Inspect case study
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </a>
 
@@ -119,41 +202,59 @@ export function WorkIndex({ onOpenCaseStudy, reducedMotion }: WorkIndexProps) {
                         initiatorKey: `tour-${project.slug}`,
                       })
                     }}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[14px] font-medium whitespace-nowrap text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)] sm:px-4"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13.5px] font-medium whitespace-nowrap text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
                   >
                     <Compass className="h-4 w-4 shrink-0 text-[var(--accent-signal-ink)]" aria-hidden="true" />
-                    Take a guided tour
+                    Guided tour
                   </a>
 
                   {project.slug === 'three-tier-aws' && (
-                    <a
-                      href="/work/three-tier-aws?mode=simulate&node=external-alb"
-                      data-case-link="work-three-tier-aws-simulate"
-                      onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-                        e.preventDefault()
-                        onOpenCaseStudy(project.slug, {
-                          mode: 'simulate',
-                          node: 'external-alb',
-                          initiatorKey: 'work-three-tier-aws-simulate',
-                        })
-                      }}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[14px] font-medium whitespace-nowrap text-[var(--accent-signal-ink)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:bg-[var(--bg-elevated)] sm:px-4"
-                    >
-                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Try a target failure
-                    </a>
+                    <>
+                      <a
+                        href="/work/three-tier-aws?mode=simulate&node=external-alb"
+                        data-case-link="work-three-tier-aws-simulate"
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                          e.preventDefault()
+                          onOpenCaseStudy(project.slug, {
+                            mode: 'simulate',
+                            node: 'external-alb',
+                            initiatorKey: 'work-three-tier-aws-simulate',
+                          })
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13.5px] font-medium whitespace-nowrap text-[var(--accent-signal-ink)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Failure sim
+                      </a>
+
+                      <a
+                        href="/Mayur-Patil-Three-Tier-AWS-Architecture.pdf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 font-sans text-[13.5px] font-medium whitespace-nowrap text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent-signal)] hover:text-[var(--accent-signal-ink)]"
+                      >
+                        <FileDown className="h-4 w-4 shrink-0 text-[var(--accent-signal-ink)]" aria-hidden="true" />
+                        Architecture PDF
+                      </a>
+                    </>
                   )}
 
                   <a
                     href={project.repoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-[44px] items-center gap-1.5 px-2 font-sans text-[14px] whitespace-nowrap text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-signal-ink)] hover:decoration-[var(--accent-signal)]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 px-2 font-sans text-[13.5px] whitespace-nowrap text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-signal-ink)] hover:decoration-[var(--accent-signal)]"
                   >
-                    View repository
-                    <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Repository
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </a>
+
+                  <ShareControl
+                    projectSlug={project.slug}
+                    projectTitle={project.title}
+                    showArchitecturePdfOption={project.slug === 'three-tier-aws'}
+                  />
                 </div>
               </div>
 

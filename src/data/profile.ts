@@ -43,7 +43,7 @@ export const PROFILE = {
   location: 'Pune, India',
   programmeShort: 'PGCP-ITISS at Sunbeam Pune (C\u2011DAC)',
   heroSummary:
-    'I build the infrastructure that takes an application from commit to deployment.',
+    'I build AWS infrastructure and automate deployments with Terraform, Jenkins and Kubernetes.',
   aboutParagraphs: [
     'I focus on the parts of a system that keep releases predictable: segmented AWS networks, Linux hosts configured through repeatable scripts, and pipelines that check code and images before they reach production.',
     'Through building my EKS delivery pipeline and multi-AZ three-tier AWS setup, I became most interested in how IAM roles, security groups, and build scripts shape system reliability before a line of traffic arrives.',

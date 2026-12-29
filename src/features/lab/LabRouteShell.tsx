@@ -1,6 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, LogOut, RotateCcw, ShieldCheck } from 'lucide-react'
-import type { LabRouteShellProps, LabToolId, LabView } from '../../types/portfolio'
+import type {
+  LabActionType,
+  LabRouteShellProps,
+  LabToolId,
+  LabView,
+} from '../../types/portfolio'
 import { getChallengeById } from './challenges/challengeRegistry'
 import { FROM_COMMIT_TO_RECOVERY_STEPS } from './shared/labTypes'
 import { LabInvalidRoute } from './LabInvalidRoute'
@@ -8,6 +13,9 @@ import { LabJourneyBar } from './LabJourneyBar'
 import { LabLayout } from './LabLayout'
 import type { KubernetesPendingAction } from './kubernetes/KubernetesPlayground'
 import { getLabToolById, isLabToolId } from './shared/labRegistry'
+import { DemoBanner } from './DemoBanner'
+import { ShareSummaryModal } from './ShareSummaryModal'
+import { parseShareSummary, type ShareSummaryV1 } from './shared/summaryShare'
 import {
   SimulationProvider,
   useCluster,
@@ -76,6 +84,20 @@ function ToolLoadingState({ label }: { label: string }) {
   )
 }
 
+function RouteLoadingState({ label }: { label: string }) {
+  return (
+    <main
+      id="lab-main-content"
+      tabIndex={-1}
+      className="min-h-[70vh] bg-[var(--lab-canvas)] px-4 py-12 text-[var(--lab-text)] outline-none sm:px-6 lg:px-7"
+    >
+      <div className="mx-auto max-w-[1360px]">
+        <ToolLoadingState label={label} />
+      </div>
+    </main>
+  )
+}
+
 function getRelatedToolForView(view: LabToolId): { view: LabToolId; label: string } {
   switch (view) {
     case 'pipeline':
@@ -100,6 +122,9 @@ function getRelatedToolForView(view: LabToolId): { view: LabToolId; label: strin
 function LabRouteShellInner({
   view,
   invalidPath,
+  demoMode,
+  initialTab,
+  initialArchId: _initialArchId,
   pendingAction,
   onConsumePendingAction,
   onSelectView,
@@ -127,6 +152,7 @@ function LabRouteShellInner({
     triggerClusterScenario,
     resetMonitoring,
   } = useMonitoring()
+  const labMeta = useLabMeta()
   const {
     lastOpenedTool,
     lastToolActivity,
@@ -155,9 +181,68 @@ function LabRouteShellInner({
     resetLearningProgress,
     resetSharedEnvironment,
     liveSummary,
-  } = useLabMeta()
+  } = labMeta
+  const demoMeta = (
+    labMeta as typeof labMeta & {
+      demoState?: { active?: boolean; status?: string }
+      demo?: { active?: boolean; status?: string }
+    }
+  )
+  const isDemoActive = Boolean(
+    demoMeta.demoState?.active ||
+      (demoMeta.demoState?.status && demoMeta.demoState.status !== 'idle') ||
+      demoMeta.demo?.active ||
+      (demoMeta.demo?.status && demoMeta.demo.status !== 'idle'),
+  )
 
   const [focusMode, setFocusMode] = useState(false)
+  const [importedShare, setImportedShare] = useState<{
+    open: boolean
+    summary: ShareSummaryV1 | null
+    error: string | null
+  }>({ open: false, summary: null, error: null })
+
+  const {
+    prepareDemo,
+    shareSummaryOpen,
+    shareSummaryInput,
+    closeShareSummary,
+    setDemoNavigateHandler,
+  } = labMeta
+
+  // Bind navigation handler for automated 90s demo
+  useEffect(() => {
+    setDemoNavigateHandler((nextView) => onSelectView(nextView))
+    return () => setDemoNavigateHandler(null)
+  }, [setDemoNavigateHandler, onSelectView])
+
+  // Prepare isolated demo session when URL requests ?demo=recruiter (never auto-starts)
+  useEffect(() => {
+    if (demoMode === 'recruiter' && !invalidPath && !isDemoActive) {
+      prepareDemo('recruiter', false, {
+        onNavigateTool: (nextView) => onSelectView(nextView),
+        reducedMotion,
+      })
+    }
+  }, [demoMode, invalidPath, isDemoActive, prepareDemo, onSelectView, reducedMotion])
+
+  // Safely parse read-only shared summary URL fragments (#summary=v1:...) without mutating state
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const checkHash = () => {
+      const hash = window.location.hash
+      if (!hash || !hash.includes('summary=')) return
+      const parsed = parseShareSummary(hash)
+      if (parsed.status === 'valid') {
+        setImportedShare({ open: true, summary: parsed.summary, error: null })
+      } else if (parsed.status === 'error') {
+        setImportedShare({ open: true, summary: null, error: parsed.reason })
+      }
+    }
+    checkHash()
+    window.addEventListener('hashchange', checkHash)
+    return () => window.removeEventListener('hashchange', checkHash)
+  }, [])
 
   // Only record individual tool visits — visiting /lab overview NEVER overwrites lastOpenedTool
   useEffect(() => {
@@ -261,8 +346,8 @@ function LabRouteShellInner({
   }, [onSetMotionMode, reducedMotion])
 
   const handleSelectLabView = useCallback(
-    (next: LabView) => {
-      onSelectView(next)
+    (next: LabView, action?: LabActionType) => {
+      onSelectView(next, action)
     },
     [onSelectView],
   )
@@ -270,11 +355,25 @@ function LabRouteShellInner({
   const activeChallengeDef = activeChallengeId ? getChallengeById(activeChallengeId) : undefined
 
   const headerBanner = useMemo(() => {
-    const showJourney = journey.active && !journey.dismissed
-    if (!showJourney && !activeChallengeDef) return undefined
+    // Never stack LabJourneyBar simultaneously with an active Demo bar
+    const showJourney = journey.active && !journey.dismissed && !isDemoActive
+    if (!isDemoActive && !showJourney && !activeChallengeDef) return undefined
 
     return (
       <div className="divide-y divide-[var(--lab-border)]">
+        {isDemoActive ? (
+          <DemoBanner
+            onOpenTool={(next) => handleSelectLabView(next)}
+            onOpenCaseStudy={(slug) => onOpenCaseStudy(slug)}
+            onStartEngineerMode={() => {
+              labMeta.exitDemo()
+              startJourney('engineer')
+              handleSelectLabView('pipeline')
+            }}
+            reducedMotion={reducedMotion}
+          />
+        ) : null}
+
         {activeChallengeDef ? (
           <div
             role="region"
@@ -330,9 +429,13 @@ function LabRouteShellInner({
     )
   }, [
     journey,
+    isDemoActive,
     activeChallengeDef,
     activeChallengeEvaluation?.passed,
     onSelectView,
+    onOpenCaseStudy,
+    labMeta,
+    startJourney,
     exitChallengeSession,
     setJourneyStep,
     setJourneyMode,
@@ -348,39 +451,92 @@ function LabRouteShellInner({
         invalidPath={invalidPath}
         onSelectView={handleSelectLabView}
         onBackHome={onBackHome}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onToggleTheme={onCycleTheme}
+        resolvedTheme={resolvedTheme}
+        onToggleMotion={handleToggleMotion}
+        reducedMotion={reducedMotion}
       />
     )
   }
 
+  const shareModals = (
+    <>
+      <ShareSummaryModal
+        open={shareSummaryOpen}
+        mode="export"
+        input={shareSummaryInput}
+        basePath={
+          view === 'aws-cost'
+            ? '/lab/aws-cost'
+            : view === 'architecture'
+              ? '/lab/architecture'
+              : '/lab'
+        }
+        onClose={closeShareSummary}
+      />
+
+      <ShareSummaryModal
+        open={importedShare.open}
+        mode="imported"
+        importedSummary={importedShare.summary}
+        importError={importedShare.error}
+        onClose={() => {
+          setImportedShare({ open: false, summary: null, error: null })
+          if (typeof window !== 'undefined' && window.location.hash.includes('summary=')) {
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}`,
+            )
+          }
+        }}
+        onTryScenario={(targetView) => {
+          if (typeof window !== 'undefined' && window.location.hash.includes('summary=')) {
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}`,
+            )
+          }
+          handleSelectLabView(targetView)
+        }}
+      />
+    </>
+  )
+
   if (view === 'home') {
     return (
-      <Suspense fallback={<ToolLoadingState label="Loading Engineering Lab overview..." />}>
-        <LazyLabHome
-          onOpenView={handleSelectLabView}
-          onBackHome={onBackHome}
-          reducedMotion={reducedMotion}
-          liveSummary={liveSummary}
-          lastOpenedTool={lastOpenedTool}
-          lastToolActivity={lastToolActivity}
-          recentTools={recentTools}
-          favorites={favoriteTools}
-          onToggleFavorite={toggleFavoriteTool}
-          onResetSharedLab={resetSharedEnvironment}
-          onStartJourney={(mode) => {
-            startJourney(mode)
-            handleSelectLabView('pipeline')
-          }}
-          journeyActive={journey.active && !journey.dismissed}
-          journeyStep={journey.step}
-          onResumeJourney={() => {
-            const targetStep = journey.step
-            const stepDef = FROM_COMMIT_TO_RECOVERY_STEPS.find((s) => s.step === targetStep)
-            startJourney(journey.mode)
-            setJourneyStep(targetStep)
-            handleSelectLabView(stepDef?.tool ?? 'pipeline')
-          }}
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={<RouteLoadingState label="Loading Engineering Lab overview..." />}>
+          <LazyLabHome
+            onOpenView={handleSelectLabView}
+            onBackHome={onBackHome}
+            reducedMotion={reducedMotion}
+            liveSummary={liveSummary}
+            lastOpenedTool={lastOpenedTool}
+            lastToolActivity={lastToolActivity}
+            recentTools={recentTools}
+            favorites={favoriteTools}
+            onToggleFavorite={toggleFavoriteTool}
+            onResetSharedLab={resetSharedEnvironment}
+            onStartJourney={(mode) => {
+              startJourney(mode)
+              handleSelectLabView('pipeline')
+            }}
+            journeyActive={journey.active && !journey.dismissed}
+            journeyStep={journey.step}
+            onResumeJourney={() => {
+              const targetStep = journey.step
+              const stepDef = FROM_COMMIT_TO_RECOVERY_STEPS.find((s) => s.step === targetStep)
+              startJourney(journey.mode)
+              setJourneyStep(targetStep)
+              handleSelectLabView(stepDef?.tool ?? 'pipeline')
+            }}
+          />
+        </Suspense>
+        {shareModals}
+      </>
     )
   }
 
@@ -557,6 +713,18 @@ function LabRouteShellInner({
               onChangeConfig={(next) => setInfraConfig(next, true)}
               onOpenArchitecture={() => handleSelectLabView('architecture')}
               onEstimateEvaluated={(usd) => recordChallengeCostEvaluated(usd)}
+              onShareEstimate={(monthlyUsd) =>
+                labMeta.openShareSummary({
+                  source: 'aws-cost',
+                  scenarioLabel: `AWS Cost Estimate (${infraConfig.region})`,
+                  architectureId: infraConfig.sourceArchitectureId,
+                  region: infraConfig.region,
+                  monthlyCostUsd: monthlyUsd,
+                  currency: 'USD',
+                  pricingNote:
+                    'Illustrative sample AWS pricing ledger — not a live AWS billing quote.',
+                })
+              }
               reducedMotion={reducedMotion}
             />
           </Suspense>
@@ -567,6 +735,7 @@ function LabRouteShellInner({
           <Suspense fallback={<ToolLoadingState label="Loading Architecture Comparison Studio..." />}>
             <LazyArchitectureStudio
               initialConfig={infraConfig}
+              initialTab={initialTab === 'terraform' ? 'terraform' : 'compare'}
               onOpenInCostEstimator={(config) => {
                 setInfraConfig(config, false)
                 handleSelectLabView('aws-cost')
@@ -612,38 +781,44 @@ function LabRouteShellInner({
   }
 
   return (
-    <LabLayout
-      activeView={view}
-      title={toolMeta.name}
-      subtitle={toolMeta.description}
-      contextSummary={contextSummary}
-      onSelectView={handleSelectLabView}
-      onBackHome={onBackHome}
-      onOpenCommandPalette={onOpenCommandPalette}
-      onToggleTheme={onCycleTheme}
-      resolvedTheme={resolvedTheme}
-      onToggleMotion={handleToggleMotion}
-      reducedMotion={reducedMotion}
-      onResetTool={
-        view === 'technology' ? undefined : handleResetCurrentTool
-      }
-      resetLabel={view === 'challenges' ? 'Clear Progress' : 'Reset'}
-      relatedView={related.view}
-      relatedLabel={related.label}
-      focusMode={focusMode}
-      onToggleFocusMode={() => setFocusMode((prev) => !prev)}
-      headerBanner={headerBanner}
-    >
-      {renderToolContent()}
-    </LabLayout>
+    <>
+      <LabLayout
+        activeView={view}
+        title={toolMeta.name}
+        subtitle={toolMeta.description}
+        contextSummary={contextSummary}
+        onSelectView={handleSelectLabView}
+        onBackHome={onBackHome}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onToggleTheme={onCycleTheme}
+        resolvedTheme={resolvedTheme}
+        onToggleMotion={handleToggleMotion}
+        reducedMotion={reducedMotion}
+        onResetTool={
+          view === 'technology' ? undefined : handleResetCurrentTool
+        }
+        resetLabel={view === 'challenges' ? 'Clear Progress' : 'Reset'}
+        relatedView={related.view}
+        relatedLabel={related.label}
+        focusMode={focusMode}
+        onToggleFocusMode={() => setFocusMode((prev) => !prev)}
+        headerBanner={headerBanner}
+      >
+        {renderToolContent()}
+      </LabLayout>
+
+      {shareModals}
+    </>
   )
 }
 
 export function LabRouteShell(props: LabRouteShellProps) {
   return (
-    <SimulationProvider activeView={props.view}>
-      <LabRouteShellInner {...props} />
-    </SimulationProvider>
+    <div className="lab-workspace">
+      <SimulationProvider activeView={props.view}>
+        <LabRouteShellInner {...props} />
+      </SimulationProvider>
+    </div>
   )
 }
 

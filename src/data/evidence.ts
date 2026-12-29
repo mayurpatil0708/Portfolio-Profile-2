@@ -1,3 +1,7 @@
+import type { LabView } from '../types/portfolio'
+import { EVIDENCE_SKILLS, TECH_SKILLS } from './profile.ts'
+import { AWS_COMMIT, EKS_COMMIT, PROJECTS } from './projects.ts'
+
 export type EvidenceArtifactKind =
   | 'manifest'
   | 'config'
@@ -24,8 +28,38 @@ export interface NodeEvidenceRecord {
   sourceUrl: string
 }
 
-const EKS_COMMIT = '1456f357eb4365960b82e7daefbe50775656fe4d'
-const AWS_COMMIT = 'cd9af31fed647460a76e28ce7a2f5fb79549de29'
+export type EvidenceKind = 'verified-repo' | 'learning-simulation'
+
+export type EvidenceProjectFilter =
+  | 'devsecops-on-eks'
+  | 'three-tier-aws'
+  | 'pgcp-itiss'
+  | 'engineering-lab'
+
+export interface EvidenceItem {
+  id: string
+  kind: EvidenceKind
+  skill: string
+  technologyId: string
+  technologyLabel: string
+  project: EvidenceProjectFilter
+  projectLabel: string
+  implementation: string
+  artifactLabel: string
+  diagramLabel?: string
+  inspectLabel: string
+  sourceUrl?: string
+  caseStudyHref?: string
+  targetProjectSlug?: 'devsecops-on-eks' | 'three-tier-aws'
+  targetNode?: string
+  targetHash?: string
+  labView?: LabView
+  labHref?: string
+}
+
+const EKS_REPO_BASE = 'https://github.com/mayurpatil0708/devsecops-netflix'
+const AWS_REPO_BASE =
+  'https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation'
 
 export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
   'devsecops-on-eks:eks': {
@@ -64,7 +98,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'Kubernetes/deployment.yml (lines 1–20)',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/Kubernetes/deployment.yml#L1-L20`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Kubernetes/deployment.yml#L1-L20`,
   },
 
   'devsecops-on-eks:docker': {
@@ -101,7 +135,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'Dockerfile (lines 1–16)',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/Dockerfile#L1-L16`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Dockerfile#L1-L16`,
   },
 
   'devsecops-on-eks:image-scan': {
@@ -117,7 +151,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Inspects the final runtime OS and layer packages—after Node build tools are stripped in the multi-stage Dockerfile—before `kubectl apply` rolls the image onto EKS.',
     sourceRef: 'README.md (Steps 9–10 · Trivy Image Scan)',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/README.md#step-9--security-scans`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/README.md#step-9--security-scans`,
   },
 
   'devsecops-on-eks:terraform': {
@@ -150,7 +184,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'EKS_TERRAFORM/main.tf (lines 38–98)',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf#L38-L98`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf#L38-L98`,
   },
 
   'devsecops-on-eks:sonarqube': {
@@ -166,7 +200,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Provides the single hard quality gate that blocks a failing release before image packaging.',
     sourceRef: 'README.md (Step 8) & SonarQube dashboard capture',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/netflix_deployment_proof/3%20SonarQube%20detailed%20project%20dashboard.png`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/3%20SonarQube%20detailed%20project%20dashboard.png`,
   },
 
   'devsecops-on-eks:scans': {
@@ -182,7 +216,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Distinguishes informational vulnerability reporting from enforcing pipeline gates.',
     sourceRef: 'README.md (Steps 9–10)',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/README.md#step-9--security-scans`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/README.md#step-9--security-scans`,
   },
 
   'devsecops-on-eks:jenkins': {
@@ -196,7 +230,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Keeps scoped credentials (`sonar-token`, Docker Hub, `k8s`, SMTP) in Jenkins credential storage rather than source control.',
     sourceRef: 'netflix_deployment_proof/1 jenkins 1.png',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/netflix_deployment_proof/1%20jenkins%201.png`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/1%20jenkins%201.png`,
   },
 
   'devsecops-on-eks:source': {
@@ -210,7 +244,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Every downstream stage builds from this revision without manual file edits on the cluster.',
     sourceRef: 'Repository commit 1456f35',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/tree/${EKS_COMMIT}`,
+    sourceUrl: `${EKS_REPO_BASE}/tree/${EKS_COMMIT}`,
   },
 
   'devsecops-on-eks:monitoring': {
@@ -224,7 +258,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Running telemetry on a separate EC2 host keeps host and CI metrics readable even if build runners stall.',
     sourceRef: 'netflix_deployment_proof/2 grafana health dashboard.png',
-    sourceUrl: `https://github.com/mayurpatil0708/devsecops-netflix/blob/${EKS_COMMIT}/netflix_deployment_proof/2%20grafana%20health%20dashboard.png`,
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/netflix_deployment_proof/2%20grafana%20health%20dashboard.png`,
   },
 
   'three-tier-aws:rds': {
@@ -257,7 +291,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'README.md (Networking & Security Design)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/${AWS_COMMIT}/README.md#-networking-design`,
+    sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/README.md#-networking-design`,
   },
 
   'three-tier-aws:web': {
@@ -295,7 +329,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'web-tier-user-data.txt (lines 53–80)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/${AWS_COMMIT}/web-tier-user-data.txt#L53-L80`,
+    sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt#L53-L80`,
   },
 
   'three-tier-aws:app': {
@@ -329,7 +363,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
       ],
     },
     sourceRef: 'backend/buildspec.yml (lines 1–16)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/${AWS_COMMIT}/backend/buildspec.yml#L1-L16`,
+    sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/backend/buildspec.yml#L1-L16`,
   },
 
   'three-tier-aws:external-alb': {
@@ -343,7 +377,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Terminates public ingress at the edge tier while keeping all EC2 compute instances inside private subnets.',
     sourceRef: 'Screenshots/ directory (17 AWS console captures)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/tree/${AWS_COMMIT}/Screenshots`,
+    sourceUrl: `${AWS_REPO_BASE}/tree/${AWS_COMMIT}/Screenshots`,
   },
 
   'three-tier-aws:internal-alb': {
@@ -357,7 +391,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Decouples frontend scaling from backend Auto Scaling without exposing an API endpoint publicly.',
     sourceRef: 'web-tier-user-data.txt (line 13 & 73)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/${AWS_COMMIT}/web-tier-user-data.txt#L13-L79`,
+    sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/web-tier-user-data.txt#L13-L79`,
   },
 
   'three-tier-aws:ingress': {
@@ -371,7 +405,7 @@ export const NODE_EVIDENCE: Record<string, NodeEvidenceRecord> = {
     whyItMatters:
       'Prevents inbound internet traffic from bypassing the External ALB.',
     sourceRef: 'README.md (Networking Design)',
-    sourceUrl: `https://github.com/mayurpatil0708/Production-Grade-3-Tier-Web-Application-on-AWS-with-Full-CI-CD-Automation/blob/${AWS_COMMIT}/README.md#-networking-design`,
+    sourceUrl: `${AWS_REPO_BASE}/blob/${AWS_COMMIT}/README.md#-networking-design`,
   },
 }
 
@@ -409,3 +443,307 @@ export function getProjectEvidenceList(
     .map((id) => NODE_EVIDENCE[`${projectSlug}:${id}`])
     .filter((rec): rec is NodeEvidenceRecord => Boolean(rec))
 }
+
+/**
+ * Consolidated typed evidence unifying `EVIDENCE_SKILLS`, `TECH_SKILLS`,
+ * `NODE_EVIDENCE`, and verified project artifacts with explicit separation
+ * between `verified-repo` evidence and `learning-simulation` exercises.
+ */
+export const CONSOLIDATED_EVIDENCE: readonly EvidenceItem[] = [
+  // Verified Repository Evidence — DevSecOps on EKS
+  {
+    id: 'ev-eks-kubernetes',
+    kind: 'verified-repo',
+    skill: 'Kubernetes manifests & EKS deployment',
+    technologyId: 'kubernetes',
+    technologyLabel: 'Kubernetes',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Declared 2-replica `netflix-app` Deployment (`containerPort: 80`) and LoadBalancer Service (`nodePort: 30007`) deployed via `kubectl apply`.',
+    artifactLabel: 'Kubernetes/deployment.yml & service.yml',
+    diagramLabel: 'Pipeline node: EKS Deployment (`eks`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/Kubernetes/deployment.yml`,
+    caseStudyHref: '/work/devsecops-on-eks?node=eks',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'eks',
+  },
+  {
+    id: 'ev-eks-terraform',
+    kind: 'verified-repo',
+    skill: 'Terraform EKS & S3 remote state',
+    technologyId: 'terraform',
+    technologyLabel: 'Terraform',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Provisioned `EKS_CLUSTER`, `Node-cloud` (`t2.medium` min 1 / desired 1 / max 2), and cluster/node IAM policies in a separate parameterized pipeline backed by S3 state in `ap-south-1`.',
+    artifactLabel: 'EKS_TERRAFORM/main.tf, backend.tf, provider.tf',
+    diagramLabel: 'Pipeline node: Terraform (`terraform`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: `${EKS_REPO_BASE}/blob/${EKS_COMMIT}/EKS_TERRAFORM/main.tf`,
+    caseStudyHref: '/work/devsecops-on-eks?node=terraform',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'terraform',
+  },
+  {
+    id: 'ev-eks-jenkins',
+    kind: 'verified-repo',
+    skill: 'Jenkins CI orchestration & quality gate',
+    technologyId: 'jenkins',
+    technologyLabel: 'Jenkins',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Configured declarative Jenkins (`:8080`) connecting GitHub checkout, SonarQube `/sonarqube-webhook/` gating, OWASP/Trivy reports, Docker Hub push, and Gmail SMTP alerts (pipeline lives in Jenkins job config).',
+    artifactLabel: 'netflix_deployment_proof/1 jenkins 1.png & README.md',
+    diagramLabel: 'Pipeline node: Jenkins CI (`jenkins`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['devsecops-on-eks:jenkins'].sourceUrl,
+    caseStudyHref: '/work/devsecops-on-eks?node=jenkins',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'jenkins',
+  },
+  {
+    id: 'ev-eks-sonarqube-trivy',
+    kind: 'verified-repo',
+    skill: 'SonarQube gating, OWASP & Trivy scanning',
+    technologyId: 'sonarqube',
+    technologyLabel: 'SonarQube & Trivy',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Enforced SonarQube Quality Gate over `/sonarqube-webhook/` and generated OWASP Dependency-Check plus Trivy FS (`trivyfs.txt`) and image (`trivyimage.txt`) audit reports.',
+    artifactLabel: 'SonarQube dashboard capture & README.md (Steps 8–10)',
+    diagramLabel: 'Pipeline nodes: Quality Gate (`sonarqube`) & Scans (`scans`, `image-scan`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['devsecops-on-eks:sonarqube'].sourceUrl,
+    caseStudyHref: '/work/devsecops-on-eks?node=sonarqube',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'sonarqube',
+  },
+  {
+    id: 'ev-eks-docker',
+    kind: 'verified-repo',
+    skill: 'Multi-stage Alpine container build',
+    technologyId: 'docker',
+    technologyLabel: 'Docker',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Built Vite React assets inside `node:20-alpine` and copied only `dist/` into `nginx:stable-alpine` on port 80, keeping Node build tools out of the runtime container.',
+    artifactLabel: 'Dockerfile (lines 1–16)',
+    diagramLabel: 'Pipeline node: Container Build (`docker`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['devsecops-on-eks:docker'].sourceUrl,
+    caseStudyHref: '/work/devsecops-on-eks?node=docker',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'docker',
+  },
+  {
+    id: 'ev-eks-monitoring',
+    kind: 'verified-repo',
+    skill: 'Prometheus & Grafana out-of-band monitoring',
+    technologyId: 'prometheus',
+    technologyLabel: 'Prometheus & Grafana',
+    project: 'devsecops-on-eks',
+    projectLabel: 'DevSecOps on EKS',
+    implementation:
+      'Deployed Prometheus (`:9090`), Node Exporter (`:9100`), and Grafana (`:3000`, dashboards `1860` and `9964`) on an independent `t2.medium` EC2 host.',
+    artifactLabel: 'netflix_deployment_proof/2 grafana health dashboard.png',
+    diagramLabel: 'Pipeline node: Out-of-band Telemetry (`monitoring`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['devsecops-on-eks:monitoring'].sourceUrl,
+    caseStudyHref: '/work/devsecops-on-eks?node=monitoring',
+    targetProjectSlug: 'devsecops-on-eks',
+    targetNode: 'monitoring',
+  },
+
+  // Verified Repository Evidence — Three-tier AWS
+  {
+    id: 'ev-aws-vpc',
+    kind: 'verified-repo',
+    skill: 'Multi-AZ VPC segmentation & dual ALBs',
+    technologyId: 'vpc',
+    technologyLabel: 'Amazon VPC',
+    project: 'three-tier-aws',
+    projectLabel: 'Three-tier AWS',
+    implementation:
+      'Segmented `192.168.0.0/16` across 2 AZs and 8 `/24` subnets with IGW on public edge (`.1.0`, `.2.0`), NAT Gateways, External ALB, and Internal ALB.',
+    artifactLabel: 'README.md (Networking Design) & Screenshots/',
+    diagramLabel: 'VPC cutaway: Ingress (`ingress`) & External ALB (`external-alb`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['three-tier-aws:ingress'].sourceUrl,
+    caseStudyHref: '/work/three-tier-aws?node=ingress',
+    targetProjectSlug: 'three-tier-aws',
+    targetNode: 'ingress',
+  },
+  {
+    id: 'ev-aws-rds-isolation',
+    kind: 'verified-repo',
+    skill: 'Isolated RDS MySQL & chained Security Groups',
+    technologyId: 'rds',
+    technologyLabel: 'Amazon RDS',
+    project: 'three-tier-aws',
+    projectLabel: 'Three-tier AWS',
+    implementation:
+      'Placed MySQL inside isolated subnets (`192.168.7.0/24`, `192.168.8.0/24`) with zero IGW/NAT route and port `3306` restricted strictly to the App Tier Security Group.',
+    artifactLabel: 'README.md · Security Design & Console Captures',
+    diagramLabel: 'VPC cutaway: Isolated RDS (`rds`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['three-tier-aws:rds'].sourceUrl,
+    caseStudyHref: '/work/three-tier-aws?node=rds',
+    targetProjectSlug: 'three-tier-aws',
+    targetNode: 'rds',
+  },
+  {
+    id: 'ev-aws-nginx-web',
+    kind: 'verified-repo',
+    skill: 'NGINX reverse proxy & EC2 Auto Scaling',
+    technologyId: 'ec2',
+    technologyLabel: 'EC2 & NGINX',
+    project: 'three-tier-aws',
+    projectLabel: 'Three-tier AWS',
+    implementation:
+      'Bootstrapped private NGINX instances (`192.168.3.0/24`, `192.168.4.0/24`) serving `/health`, React SPA, CloudWatch Logs agent, and `/api/` proxy to the Internal ALB.',
+    artifactLabel: 'web-tier-user-data.txt & app-tier-user-data.txt',
+    diagramLabel: 'VPC cutaway: Web Tier (`web`) & Internal ALB (`internal-alb`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['three-tier-aws:web'].sourceUrl,
+    caseStudyHref: '/work/three-tier-aws?node=web',
+    targetProjectSlug: 'three-tier-aws',
+    targetNode: 'web',
+  },
+  {
+    id: 'ev-aws-cicd-ssm',
+    kind: 'verified-repo',
+    skill: 'CodePipeline, CodeBuild, CodeDeploy & SSM',
+    technologyId: 'codebuild',
+    technologyLabel: 'AWS CI/CD & SSM',
+    project: 'three-tier-aws',
+    projectLabel: 'Three-tier AWS',
+    implementation:
+      'Configured decoupled frontend/backend CodePipeline → CodeBuild (`Node 20`, `PORT 3200`) → S3 → CodeDeploy (`appspec.yml`) resolving `/nodeapp/db/*` from SSM Parameter Store.',
+    artifactLabel: 'backend/buildspec.yml, frontend/buildspec.yml, appspec.yml',
+    diagramLabel: 'VPC cutaway: App Tier (`app`)',
+    inspectLabel: 'Inspect evidence',
+    sourceUrl: NODE_EVIDENCE['three-tier-aws:app'].sourceUrl,
+    caseStudyHref: '/work/three-tier-aws?node=app',
+    targetProjectSlug: 'three-tier-aws',
+    targetNode: 'app',
+  },
+
+  // Verified Systems Study — PGCP-ITISS
+  {
+    id: 'ev-pgcp-linux',
+    kind: 'verified-repo',
+    skill: 'Linux administration & network defense',
+    technologyId: 'linux',
+    technologyLabel: 'Linux & Networking',
+    project: 'pgcp-itiss',
+    projectLabel: 'PGCP-ITISS · Sunbeam',
+    implementation:
+      'Hands-on Linux system administration, systemd service control, host firewalling, routing, and Ansible configuration fundamentals in PGCP-ITISS.',
+    artifactLabel: 'Education record · Sunbeam Pune (C-DAC)',
+    inspectLabel: 'Inspect evidence',
+    targetHash: '#education',
+  },
+
+  // Learning Simulations — Engineering Lab 2.0 (Explicitly separated from repo evidence)
+  {
+    id: 'ev-sim-pipeline',
+    kind: 'learning-simulation',
+    skill: 'CI/CD quality gate failure & recovery simulation',
+    technologyId: 'jenkins',
+    technologyLabel: 'Jenkins / CI Simulation',
+    project: 'engineering-lab',
+    projectLabel: 'Engineering Lab 2.0',
+    implementation:
+      'Browser-local 10-stage pipeline simulation distinguishing enforcing SonarQube Quality Gates from audit scan reports, with fix injection, retry, and K8s deploy handoff.',
+    artifactLabel: 'Interactive Simulation · /lab/pipeline',
+    diagramLabel: 'Lab: CI/CD Pipeline Simulator',
+    inspectLabel: 'Inspect evidence',
+    labView: 'pipeline',
+    labHref: '/lab/pipeline',
+  },
+  {
+    id: 'ev-sim-kubernetes',
+    kind: 'learning-simulation',
+    skill: 'Kubernetes scheduling, rolling update & incident drills',
+    technologyId: 'kubernetes',
+    technologyLabel: 'Kubernetes Simulation',
+    project: 'engineering-lab',
+    projectLabel: 'Engineering Lab 2.0',
+    implementation:
+      'Deterministic browser-local cluster modeling replica scaling (0–12), Pending scheduling limits, readiness probes, CrashLoopBackOff/ImagePullBackOff recovery, and rollbacks.',
+    artifactLabel: 'Interactive Simulation · /lab/kubernetes',
+    diagramLabel: 'Lab: Kubernetes Playground',
+    inspectLabel: 'Inspect evidence',
+    labView: 'kubernetes',
+    labHref: '/lab/kubernetes',
+  },
+  {
+    id: 'ev-sim-monitoring',
+    kind: 'learning-simulation',
+    skill: 'Telemetry correlation & alert lifecycle simulation',
+    technologyId: 'prometheus',
+    technologyLabel: 'Monitoring Simulation',
+    project: 'engineering-lab',
+    projectLabel: 'Engineering Lab 2.0',
+    implementation:
+      'Deterministic CPU, memory, RPS, latency, and error SVG time-series driven by simulated cluster state with alert acknowledgment vs. auto-resolution.',
+    artifactLabel: 'Interactive Simulation · /lab/monitoring',
+    diagramLabel: 'Lab: Monitoring Dashboard',
+    inspectLabel: 'Inspect evidence',
+    labView: 'monitoring',
+    labHref: '/lab/monitoring',
+  },
+  {
+    id: 'ev-sim-terraform-arch',
+    kind: 'learning-simulation',
+    skill: 'VPC failure paths & Terraform resource graph',
+    technologyId: 'terraform',
+    technologyLabel: 'Terraform & VPC Simulation',
+    project: 'engineering-lab',
+    projectLabel: 'Engineering Lab 2.0',
+    implementation:
+      'Side-by-side AWS topology comparison, verified EKS Terraform graph vs. illustrative Three-tier AWS Terraform example, and interactive ALB target failure modeling.',
+    artifactLabel: 'Interactive Simulation · /lab/architecture?view=terraform',
+    diagramLabel: 'Lab: Architecture Studio & Terraform Visualizer',
+    inspectLabel: 'Inspect evidence',
+    labView: 'architecture',
+    labHref: '/lab/architecture?view=terraform',
+  },
+] as const
+
+/**
+ * Helper to verify that every verified-repo URL in CONSOLIDATED_EVIDENCE and PROJECTS
+ * is commit-pinned rather than pointing at mutable `/blob/main/` or `/tree/main/`.
+ */
+export function findUnpinnedProjectUrls(): string[] {
+  const unpinned: string[] = []
+  const check = (url: string | undefined) => {
+    if (!url) return
+    if (url.includes('/blob/main/') || url.includes('/tree/main/')) {
+      unpinned.push(url)
+    }
+  }
+
+  for (const item of CONSOLIDATED_EVIDENCE) {
+    check(item.sourceUrl)
+  }
+  for (const rec of Object.values(NODE_EVIDENCE)) {
+    check(rec.sourceUrl)
+  }
+  for (const proj of PROJECTS) {
+    proj.engineeringNote.sources.forEach((s) => check(s.url))
+    check(proj.caseStudy.keyDecision.sourceUrl)
+    proj.caseStudy.secondaryDecisions.forEach((s) => check(s.sourceUrl))
+    proj.caseStudy.evidence.forEach((e) => check(e.sourceUrl))
+    proj.adrs.forEach((adr) => adr.supportingEvidence.forEach((s) => check(s.url)))
+  }
+  return unpinned
+}
+
+export { EVIDENCE_SKILLS, TECH_SKILLS }

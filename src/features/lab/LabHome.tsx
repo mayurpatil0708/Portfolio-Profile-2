@@ -5,18 +5,22 @@ import {
   ChevronDown,
   Compass,
   History,
+  Play,
   RotateCcw,
   Search,
   ShieldCheck,
   Star,
 } from 'lucide-react'
 import type { LabHomeProps, LabToolId } from '../../types/portfolio'
+import { CHALLENGE_REGISTRY } from './challenges/challengeRegistry'
 import {
   LAB_TOOL_CATEGORIES,
   LAB_TOOL_REGISTRY,
   getLabRoute,
   getLabToolById,
 } from './shared/labRegistry'
+import { useOptionalLabMeta } from './shared/SimulationProvider'
+import { LabJourneyBar } from './LabJourneyBar'
 import { LabLayout } from './LabLayout'
 import { LabToolIcon } from './LabNavigation'
 
@@ -67,6 +71,7 @@ export function LabHome({
   journeyStep = 1,
   onResumeJourney,
 }: LabHomeProps) {
+  const meta = useOptionalLabMeta()
   const [searchQuery, setSearchQuery] = useState('')
   const [storedLastTool, setStoredLastTool] = useState<LabToolId | null>(() =>
     readStoredLastOpenedTool(),
@@ -118,7 +123,7 @@ export function LabHome({
     latestPipelineStatus: 'ready',
     activeAlerts: 0,
     completedChallenges: 0,
-    totalChallenges: 20,
+    totalChallenges: CHALLENGE_REGISTRY.length,
   }
 
   const lastToolMeta = effectiveLastTool ? getLabToolById(effectiveLastTool) : null
@@ -181,6 +186,9 @@ export function LabHome({
   ]
 
   const totalMatches = LAB_TOOL_REGISTRY.filter(matchesQuery).length
+  const showJourneyBanner = Boolean(
+    meta && meta.journey.active && !meta.journey.dismissed && !meta.demoState.active,
+  )
 
   return (
     <LabLayout
@@ -191,7 +199,79 @@ export function LabHome({
       onSelectView={(view, action) => onOpenView(view, action)}
       onBackHome={onBackHome}
       reducedMotion={reducedMotion}
+      headerBanner={
+        showJourneyBanner && meta ? (
+          <LabJourneyBar
+            journey={meta.journey}
+            onSelectStep={meta.setJourneyStep}
+            onChangeMode={meta.setJourneyMode}
+            onOpenTool={(next) => onOpenView(next)}
+            onExit={meta.exitJourney}
+            onRestart={() => meta.restartJourney()}
+            reducedMotion={reducedMotion}
+          />
+        ) : undefined
+      }
     >
+      {/* Signature Guided Deployment Launch Strip (above-the-fold at 390x844) */}
+      <section
+        aria-label="Guided deployment walkthrough"
+        className="mb-4 flex flex-col justify-between gap-3 rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] px-4 py-4 sm:px-5 lg:flex-row lg:items-center"
+      >
+        <div className="min-w-0">
+          <p className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--lab-primary,var(--lab-vermilion))]">
+            <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Guided Walkthrough · 9 scenes
+          </p>
+          <h2 className="mt-0.5 font-display text-[18px] font-bold tracking-[-0.02em] text-[var(--lab-text)] sm:text-[20px]">
+            Try a deployment — From Commit to Recovery
+          </h2>
+          <p className="mt-0.5 font-sans text-[13.5px] text-[var(--lab-text-secondary)]">
+            Follow a release through a failed quality gate, live rollout, alert spike, terminal triage, and recovery.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          {journeyActive && onResumeJourney && (
+            <button
+              type="button"
+              onClick={onResumeJourney}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-healthy)] bg-[var(--lab-raised)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:bg-[var(--lab-interactive)]"
+            >
+              Resume step {journeyStep}/9
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (onStartJourney) onStartJourney('recruiter')
+              else onOpenView('pipeline', 'start-journey')
+            }}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[var(--lab-primary,var(--lab-vermilion))] px-4 font-sans text-[13.5px] font-semibold text-[var(--lab-on-primary,var(--accent-on-signal))] transition-opacity hover:opacity-90"
+          >
+            Recruiter view (short)
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (onStartJourney) onStartJourney('engineer')
+              else onOpenView('pipeline', 'start-journey')
+            }}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] px-4 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:border-[var(--lab-accent)]"
+          >
+            Engineer view (deep)
+          </button>
+          <a
+            href="/lab/pipeline?demo=recruiter"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-border)] bg-[var(--lab-canvas)] px-3.5 font-sans text-[13px] font-medium text-[var(--lab-text-secondary)] transition-colors hover:border-[var(--lab-primary,var(--lab-vermilion))] hover:text-[var(--lab-text)]"
+          >
+            <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Watch 90-second demo</span>
+          </a>
+        </div>
+      </section>
+
       {/* Featured Asymmetric Area: Live Connected Flow (7 cols) + Continue Exploring (5 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* LEFT: Compact Connected Live Flow Preview */}
@@ -309,7 +389,7 @@ export function LabHome({
                   type="button"
                   onClick={onResetSharedLab}
                   aria-label="Reset shared lab state"
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded px-2 font-mono text-[11px] text-[var(--lab-text-secondary)] transition-colors hover:bg-[var(--lab-raised)] hover:text-[var(--lab-failure)]"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded px-2.5 font-mono text-[11px] text-[var(--lab-text-secondary)] transition-colors hover:bg-[var(--lab-raised)] hover:text-[var(--lab-failure)]"
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
                   <span>Reset state</span>
@@ -364,7 +444,7 @@ export function LabHome({
                   e.preventDefault()
                   onOpenView(lastToolMeta.id)
                 }}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--lab-text)] px-4 font-sans text-[13.5px] font-medium text-[var(--lab-canvas)] transition-colors hover:bg-[var(--lab-vermilion)] hover:text-[var(--accent-on-signal)]"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--lab-primary,var(--lab-vermilion))] px-4 font-sans text-[13.5px] font-semibold text-[var(--lab-on-primary,var(--accent-on-signal))] transition-opacity hover:opacity-90"
               >
                 Resume {lastToolMeta.shortName}
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -378,7 +458,7 @@ export function LabHome({
                     e.preventDefault()
                     onOpenView('pipeline')
                   }}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--lab-text)] px-4 font-sans text-[13.5px] font-medium text-[var(--lab-canvas)] transition-colors hover:bg-[var(--lab-vermilion)] hover:text-[var(--accent-on-signal)]"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[var(--lab-primary,var(--lab-vermilion))] px-4 font-sans text-[13.5px] font-semibold text-[var(--lab-on-primary,var(--accent-on-signal))] transition-opacity hover:opacity-90"
                 >
                   Open Pipeline
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -399,58 +479,6 @@ export function LabHome({
           </div>
         </section>
       </div>
-
-      {/* Signature Guided Deployment Launch Strip */}
-      <section
-        aria-label="Guided deployment walkthrough"
-        className="mt-4 flex flex-col justify-between gap-3 rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] px-4 py-4 sm:px-5 md:flex-row md:items-center"
-      >
-        <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--lab-vermilion)]">
-            <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            Guided Walkthrough · 9 scenes
-          </p>
-          <h2 className="mt-0.5 font-display text-[18px] font-bold tracking-[-0.02em] text-[var(--lab-text)] sm:text-[20px]">
-            Try a deployment — From Commit to Recovery
-          </h2>
-          <p className="mt-0.5 font-sans text-[13.5px] text-[var(--lab-text-secondary)]">
-            Follow a release through a failed quality gate, live rollout, alert spike, terminal triage, and recovery.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 md:shrink-0">
-          {journeyActive && onResumeJourney && (
-            <button
-              type="button"
-              onClick={onResumeJourney}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-healthy)] bg-[var(--lab-raised)] px-3.5 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:bg-[var(--lab-interactive)]"
-            >
-              Resume step {journeyStep}/9
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              if (onStartJourney) onStartJourney('recruiter')
-              else onOpenView('pipeline', 'start-journey')
-            }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[var(--lab-vermilion)] px-4 font-sans text-[13.5px] font-semibold text-[var(--accent-on-signal)] transition-opacity hover:opacity-90"
-          >
-            Recruiter view (short)
-            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (onStartJourney) onStartJourney('engineer')
-              else onOpenView('pipeline', 'start-journey')
-            }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-border)] bg-[var(--lab-raised)] px-4 font-sans text-[13.5px] font-medium text-[var(--lab-text)] transition-colors hover:border-[var(--lab-accent)]"
-          >
-            Engineer view (deep)
-          </button>
-        </div>
-      </section>
 
       {/* Search & 4 Grouped Tool Sections */}
       <section aria-labelledby="lab-tools-catalog-heading" className="mt-8">
@@ -555,7 +583,7 @@ export function LabHome({
                                     : `Add ${tool.name} to favorites`
                                 }
                                 aria-pressed={isFav}
-                                className="inline-flex h-10 min-w-[40px] shrink-0 items-center justify-center rounded-md text-[var(--lab-text-muted)] transition-colors hover:bg-[var(--lab-raised)] hover:text-[var(--lab-warning)]"
+                                className="inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-md text-[var(--lab-text-muted)] transition-colors hover:bg-[var(--lab-raised)] hover:text-[var(--lab-warning)]"
                               >
                                 <Star
                                   className={`h-4 w-4 ${
@@ -594,7 +622,7 @@ export function LabHome({
                                 e.preventDefault()
                                 onOpenView(tool.id)
                               }}
-                              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md bg-[var(--lab-raised)] px-3 font-sans text-[13px] font-medium text-[var(--lab-text)] transition-colors hover:bg-[var(--lab-vermilion)] hover:text-[var(--accent-on-signal)]"
+                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md bg-[var(--lab-raised)] px-3.5 font-sans text-[13px] font-medium text-[var(--lab-text)] transition-colors hover:bg-[var(--lab-primary,var(--lab-vermilion))] hover:text-[var(--lab-on-primary,var(--accent-on-signal))]"
                             >
                               Open
                               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

@@ -1,6 +1,6 @@
 :root,
 :root[data-theme='dark'] {
-  /* Semantic Theme Palette: Deep Charcoal & Signal Vermilion */
+  /* Semantic Theme Palette: Deep Charcoal & Signal Vermilion (Editorial Portfolio) */
   --bg-primary: #090A0B;
   --bg-surface: #111315;
   --bg-elevated: #191C20;
@@ -21,27 +21,80 @@
   --code-number: #779FCC;
   --code-key: #E6C57A;
 
-  /* Engineering Lab Tokens (Dark) */
-  --lab-canvas: #090D13;
-  --lab-surface: #101620;
-  --lab-raised: #151E2B;
-  --lab-interactive: #1A2433;
-  --lab-border: #253244;
-  --lab-text: #EDF3FA;
-  --lab-text-secondary: #A4B3C5;
-  --lab-text-muted: #8B9BB0;
-  --lab-accent: #709CFF;
+  /* Engineering Lab Tokens: Midnight Infrastructure (Dark) */
+  --lab-canvas: #080D16;
+  --lab-surface: #101827;
+  --lab-raised: #172235;
+  --lab-interactive: #1E2C45;
+  --lab-border: #26344B;
+  --lab-text: #F1F5F9;
+  --lab-text-secondary: #A8B6CA;
+  --lab-text-muted: #A8B6CA;
+  --lab-primary: #38BDF8;
+  --lab-on-primary: #080D16;
+  --lab-secondary: #818CF8;
+  --lab-accent: #38BDF8;
   --lab-vermilion: #FF6542;
-  --lab-k8s-blue: #709CFF;
-  --lab-healthy: #46D6A1;
-  --lab-warning: #F3B95E;
-  --lab-failure: #FA7780;
-  --lab-v3: #B18CFF;
-  --lab-grid: rgba(255, 255, 255, 0.048);
+  --lab-on-vermilion: #090A0B;
+  --lab-k8s-blue: #38BDF8;
+  --lab-healthy: #34D399;
+  --lab-on-healthy: #06130E;
+  --lab-warning: #FBBF24;
+  --lab-on-warning: #080D16;
+  --lab-failure: #FB7185;
+  --lab-on-failure: #080D16;
+  --lab-v3: #818CF8;
+  --lab-grid: rgba(148, 163, 184, 0.08);
+
+  /* Engineering Lab Terminal Tokens (Dark) */
+  --lab-term-bg: #070B12;
+  --lab-term-surface: #0E1523;
+  --lab-term-border: #26344B;
+  --lab-term-text: #E6EDF6;
+  --lab-term-muted: #94A3B8;
+  --lab-term-prompt: #34D399;
+  --lab-term-cmd: #38BDF8;
+  --lab-term-err: #FB7185;
+}
+
+.lab-workspace,
+:root[data-theme='dark'] .lab-workspace {
+  /* Scoped Midnight Infrastructure overrides inside Engineering Lab workspace */
+  --lab-canvas: #080D16;
+  --lab-surface: #101827;
+  --lab-raised: #172235;
+  --lab-interactive: #1E2C45;
+  --lab-border: #26344B;
+  --lab-text: #F1F5F9;
+  --lab-text-secondary: #A8B6CA;
+  --lab-text-muted: #A8B6CA;
+  --lab-primary: #38BDF8;
+  --lab-on-primary: #080D16;
+  --lab-secondary: #818CF8;
+  --lab-accent: #38BDF8;
+  --lab-vermilion: #38BDF8;
+  --lab-on-vermilion: #080D16;
+  --lab-k8s-blue: #38BDF8;
+  --lab-healthy: #34D399;
+  --lab-on-healthy: #06130E;
+  --lab-warning: #FBBF24;
+  --lab-on-warning: #080D16;
+  --lab-failure: #FB7185;
+  --lab-on-failure: #080D16;
+  --lab-v3: #818CF8;
+  --lab-grid: rgba(148, 163, 184, 0.08);
+  --lab-term-bg: #070B12;
+  --lab-term-surface: #0E1523;
+  --lab-term-border: #26344B;
+  --lab-term-text: #E6EDF6;
+  --lab-term-muted: #94A3B8;
+  --lab-term-prompt: #34D399;
+  --lab-term-cmd: #38BDF8;
+  --lab-term-err: #FB7185;
 }
 
 :root[data-theme='light'] {
-  /* Semantic Theme Palette: Warm Editorial Paper */
+  /* Semantic Theme Palette: Warm Editorial Paper (Editorial Portfolio) */
   --bg-primary: #F0EFEA;
   --bg-surface: #F8F7F3;
   --bg-elevated: #E7E5DE;
@@ -62,23 +115,75 @@
   --code-number: #2D5885;
   --code-key: #7A5413;
 
-  /* Engineering Lab Tokens (Light) */
-  --lab-canvas: #F6F7F9;
+  /* Engineering Lab Tokens: Light Lab */
+  --lab-canvas: #F3F6FA;
   --lab-surface: #FFFFFF;
-  --lab-raised: #EEF1F5;
-  --lab-interactive: #E5EAF1;
-  --lab-border: #DDE3EA;
-  --lab-text: #10151D;
-  --lab-text-secondary: #526071;
-  --lab-text-muted: #647184;
-  --lab-accent: #245EEA;
+  --lab-raised: #E9EEF5;
+  --lab-interactive: #DCE4F0;
+  --lab-border: #CBD5E1;
+  --lab-text: #0F172A;
+  --lab-text-secondary: #334155;
+  --lab-text-muted: #475569;
+  --lab-primary: #1D4ED8;
+  --lab-on-primary: #FFFFFF;
+  --lab-secondary: #4F46E5;
+  --lab-accent: #1D4ED8;
   --lab-vermilion: #C83F20;
-  --lab-k8s-blue: #245EEA;
-  --lab-healthy: #087A55;
-  --lab-warning: #A06005;
-  --lab-failure: #C43C43;
-  --lab-v3: #6436C4;
-  --lab-grid: rgba(16, 21, 29, 0.055);
+  --lab-on-vermilion: #FFFFFF;
+  --lab-k8s-blue: #1D4ED8;
+  --lab-healthy: #047857;
+  --lab-on-healthy: #FFFFFF;
+  --lab-warning: #92400E;
+  --lab-on-warning: #FFFFFF;
+  --lab-failure: #BE123C;
+  --lab-on-failure: #FFFFFF;
+  --lab-v3: #4F46E5;
+  --lab-grid: rgba(15, 23, 42, 0.06);
+
+  /* Engineering Lab Terminal Tokens (Light) */
+  --lab-term-bg: #F8FAFC;
+  --lab-term-surface: #FFFFFF;
+  --lab-term-border: #CBD5E1;
+  --lab-term-text: #0F172A;
+  --lab-term-muted: #475569;
+  --lab-term-prompt: #047857;
+  --lab-term-cmd: #1D4ED8;
+  --lab-term-err: #BE123C;
+}
+
+:root[data-theme='light'] .lab-workspace {
+  /* Scoped Light Lab overrides inside Engineering Lab workspace */
+  --lab-canvas: #F3F6FA;
+  --lab-surface: #FFFFFF;
+  --lab-raised: #E9EEF5;
+  --lab-interactive: #DCE4F0;
+  --lab-border: #CBD5E1;
+  --lab-text: #0F172A;
+  --lab-text-secondary: #334155;
+  --lab-text-muted: #475569;
+  --lab-primary: #1D4ED8;
+  --lab-on-primary: #FFFFFF;
+  --lab-secondary: #4F46E5;
+  --lab-accent: #1D4ED8;
+  --lab-vermilion: #1D4ED8;
+  --lab-on-vermilion: #FFFFFF;
+  --lab-k8s-blue: #1D4ED8;
+  --lab-healthy: #047857;
+  --lab-on-healthy: #FFFFFF;
+  --lab-warning: #92400E;
+  --lab-on-warning: #FFFFFF;
+  --lab-failure: #BE123C;
+  --lab-on-failure: #FFFFFF;
+  --lab-v3: #4F46E5;
+  --lab-grid: rgba(15, 23, 42, 0.06);
+  --lab-term-bg: #F8FAFC;
+  --lab-term-surface: #FFFFFF;
+  --lab-term-border: #CBD5E1;
+  --lab-term-text: #0F172A;
+  --lab-term-muted: #475569;
+  --lab-term-prompt: #047857;
+  --lab-term-cmd: #1D4ED8;
+  --lab-term-err: #BE123C;
 }
 
 :root {

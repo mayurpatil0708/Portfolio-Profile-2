@@ -14,12 +14,24 @@
           document.documentElement.dataset.theme = resolved;
           document.documentElement.dataset.themePreference = pref;
           document.documentElement.style.colorScheme = resolved;
+          var isLab = window.location.pathname === '/lab' || window.location.pathname.startsWith('/lab/');
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', resolved === 'dark' ? '#090A0B' : '#F0EFEA');
+          if (meta) {
+            meta.setAttribute(
+              'content',
+              resolved === 'dark' ? (isLab ? '#080D16' : '#090A0B') : (isLab ? '#F3F6FA' : '#F0EFEA')
+            );
+          }
         } catch (e) {
           document.documentElement.dataset.theme = 'dark';
           document.documentElement.dataset.themePreference = 'system';
           document.documentElement.style.colorScheme = 'dark';
+          var isLabFallback = false;
+          try {
+            isLabFallback = window.location.pathname === '/lab' || window.location.pathname.startsWith('/lab/');
+          } catch (_) {}
+          var metaFallback = document.querySelector('meta[name="theme-color"]');
+          if (metaFallback) metaFallback.setAttribute('content', isLabFallback ? '#080D16' : '#090A0B');
         }
       })();
     </script>

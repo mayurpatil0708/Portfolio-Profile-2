@@ -21,9 +21,11 @@ import {
   type ArchitectureModel,
   type FailureScenarioId,
 } from './architectureModels.ts'
+import { TerraformVisualizer } from './TerraformVisualizer.tsx'
 
 export interface ArchitectureStudioProps {
   initialConfig?: SharedInfraConfig
+  initialTab?: 'compare' | 'terraform'
   onOpenInCostEstimator: (config: SharedInfraConfig) => void
   onCompareEvaluated?: (
     archA: InfraArchId,
@@ -617,6 +619,7 @@ function FailurePanel({ model, scenarioId, simStep }: FailurePanelProps) {
 
 export function ArchitectureStudio({
   initialConfig,
+  initialTab = 'compare',
   onOpenInCostEstimator,
   onCompareEvaluated,
   onOpenCaseStudy,
@@ -626,6 +629,11 @@ export function ArchitectureStudio({
   const initialArchA: InfraArchId = initialConfig?.sourceArchitectureId ?? 'three-tier-aws'
   const initialArchB: InfraArchId =
     initialArchA === 'eks-kubernetes' ? 'single-instance' : 'eks-kubernetes'
+
+  const [studioMode, setStudioMode] = useState<'compare' | 'terraform'>(initialTab)
+  useEffect(() => {
+    setStudioMode(initialTab)
+  }, [initialTab])
 
   const [archAId, setArchAId] = useState<InfraArchId>(initialArchA)
   const [archBId, setArchBId] = useState<InfraArchId>(initialArchB)
@@ -894,8 +902,61 @@ export function ArchitectureStudio({
     </div>
   )
 
+  const modeSwitcher = (
+    <div
+      role="tablist"
+      aria-label="Architecture studio mode"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-1.5"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={studioMode === 'compare'}
+        onClick={() => setStudioMode('compare')}
+        className={`min-h-[40px] rounded-md px-3.5 font-mono text-[12px] font-medium transition-colors ${
+          studioMode === 'compare'
+            ? 'bg-[var(--lab-k8s-blue)] font-semibold text-[#080D16]'
+            : 'text-[var(--lab-text-secondary)] hover:text-[var(--lab-text)]'
+        }`}
+      >
+        Compare Topologies
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={studioMode === 'terraform'}
+        onClick={() => setStudioMode('terraform')}
+        className={`min-h-[40px] rounded-md px-3.5 font-mono text-[12px] font-medium transition-colors ${
+          studioMode === 'terraform'
+            ? 'bg-[var(--lab-k8s-blue)] font-semibold text-[#080D16]'
+            : 'text-[var(--lab-text-secondary)] hover:text-[var(--lab-text)]'
+        }`}
+      >
+        Terraform Resource Graph
+      </button>
+    </div>
+  )
+
+  if (studioMode === 'terraform') {
+    return (
+      <section aria-label="Architecture Comparison Studio" className="space-y-4">
+        {modeSwitcher}
+        <TerraformVisualizer
+          onOpenInCostEstimator={(archId) => {
+            const target = getArchitectureModelById(archId)
+            onOpenInCostEstimator({
+              ...target.defaultCostConfig,
+              sourceArchitectureId: archId,
+            })
+          }}
+        />
+      </section>
+    )
+  }
+
   return (
     <section aria-label="Architecture Comparison Studio" className="space-y-6">
+      {modeSwitcher}
       {/* Architecture Selectors */}
       <div className="grid gap-3 rounded-lg border border-[var(--lab-border)] bg-[var(--lab-surface)] p-4 sm:grid-cols-2">
         <div className="space-y-1.5">

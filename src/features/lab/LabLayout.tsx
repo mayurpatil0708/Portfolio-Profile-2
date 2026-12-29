@@ -129,7 +129,7 @@ export function LabLayout({
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-var(--header-height))] w-full overflow-x-clip bg-[var(--lab-canvas)] text-[var(--lab-text)]">
+    <div className="lab-workspace relative flex min-h-[calc(100vh-var(--header-height))] w-full overflow-x-clip bg-[var(--lab-canvas)] text-[var(--lab-text)]">
       {/* Desktop collapsible sidebar (hidden in focusMode) */}
       {!focusMode && (
         <LabNavigation
@@ -447,13 +447,20 @@ export function LabLayout({
         )}
 
         {/* Main workspace content */}
-        <main className="relative mx-auto w-full max-w-[1360px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-7 lg:pt-6">
+        <main
+          id="lab-main-content"
+          tabIndex={-1}
+          className="relative mx-auto w-full max-w-[1360px] flex-1 px-4 pb-10 pt-5 focus:outline-none sm:px-6 lg:px-7 lg:pt-6"
+        >
           <header className={`${focusMode ? 'mb-4' : 'mb-6'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <h1
-                  className="font-display font-bold tracking-[-0.03em] text-[var(--lab-text)]"
+                  id="lab-scene-heading"
+                  tabIndex={-1}
+                  className="scroll-mt-[84px] font-display font-bold tracking-[-0.03em] text-[var(--lab-text)] focus:outline-none"
                   style={{
+                    scrollMarginTop: 'calc(var(--header-height, 60px) + 24px)',
                     fontSize: focusMode
                       ? 'clamp(1.35rem, 2.2vw, 1.85rem)'
                       : 'clamp(1.65rem, 3vw, 2.45rem)',
@@ -501,7 +508,7 @@ export function LabLayout({
                     e.preventDefault()
                     onSelectView('home')
                   }}
-                  className="inline-flex min-h-[36px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-text)]"
+                  className="inline-flex min-h-[44px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-text)]"
                 >
                   Overview
                 </a>
@@ -512,7 +519,7 @@ export function LabLayout({
                     e.preventDefault()
                     onSelectView('challenges')
                   }}
-                  className="inline-flex min-h-[36px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-text)]"
+                  className="inline-flex min-h-[44px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-text)]"
                 >
                   Challenges
                 </a>
@@ -523,7 +530,7 @@ export function LabLayout({
                     e.preventDefault()
                     onBackHome()
                   }}
-                  className="inline-flex min-h-[36px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-vermilion)]"
+                  className="inline-flex min-h-[44px] items-center text-[var(--lab-text-secondary)] transition-colors hover:text-[var(--lab-primary,var(--lab-vermilion))]"
                 >
                   Portfolio
                 </a>

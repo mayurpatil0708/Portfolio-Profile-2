@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ArrowUp, ArrowUpRight, Check, Copy, FileDown, Github, Linkedin, Mail } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, Check, Copy, Github, Linkedin, Mail } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { PROFILE } from '../data/profile'
+import { ResumeLink } from './ResumeLink'
 import type { ContactFooterProps } from '../types/portfolio'
 
 export function ContactFooter({ onBackToTop, reducedMotion }: ContactFooterProps) {
@@ -121,14 +122,7 @@ export function ContactFooter({ onBackToTop, reducedMotion }: ContactFooterProps
 
               {PROFILE.resumePdfPath && (
                 <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
-                  <a
-                    href={PROFILE.resumePdfPath}
-                    download="Mayur-Patil-Resume.pdf"
-                    className="inline-flex min-h-[44px] items-center gap-2 font-sans text-[13.5px] text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 transition-colors duration-150 hover:text-[var(--text-primary)] hover:decoration-[var(--accent-signal)]"
-                  >
-                    <FileDown className="h-4 w-4 text-[var(--accent-signal)]" aria-hidden="true" />
-                    Download résumé (PDF)
-                  </a>
+                  <ResumeLink variant="footer" />
                 </div>
               )}
             </div>

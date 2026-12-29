@@ -47,6 +47,45 @@
     outline: 2px solid var(--accent-signal);
     outline-offset: 3px;
   }
+
+  .lab-workspace :focus-visible {
+    outline: 2px solid var(--lab-primary);
+    outline-offset: 3px;
+  }
+
+  [id],
+  #lab-scene-heading {
+    scroll-margin-top: calc(var(--header-height, 64px) + 28px);
+  }
+
+  select {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  .lab-workspace select {
+    background-color: var(--lab-surface);
+    color: var(--lab-text);
+  }
+
+  .lab-workspace select option,
+  .lab-workspace select optgroup {
+    background-color: var(--lab-surface);
+    color: var(--lab-text);
+  }
+}
+
+.lab-diagram-grid {
+  background-image:
+    linear-gradient(to right, var(--lab-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lab-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 .atlas-container {

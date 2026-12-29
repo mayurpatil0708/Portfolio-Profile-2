@@ -96,7 +96,7 @@ export function LabNavigation({
             onClick={onToggleCollapse}
             aria-label={collapsed ? 'Expand Lab sidebar' : 'Collapse Lab sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`inline-flex h-10 min-w-[40px] items-center justify-center rounded-md text-[var(--lab-text-secondary)] transition-colors duration-150 hover:bg-[var(--lab-interactive)] hover:text-[var(--lab-text)] ${
+            className={`inline-flex h-11 min-w-[44px] items-center justify-center rounded-md text-[var(--lab-text-secondary)] transition-colors duration-150 hover:bg-[var(--lab-interactive)] hover:text-[var(--lab-text)] ${
               collapsed ? 'mx-auto' : ''
             }`}
           >
@@ -121,7 +121,7 @@ export function LabNavigation({
             aria-label="Overview"
             title={collapsed ? 'Overview' : undefined}
             onClick={(e) => handleSelect(e, 'home')}
-            className={`relative flex min-h-[40px] items-center gap-2.5 rounded-md px-2.5 font-sans text-[13px] transition-colors duration-150 ${
+            className={`relative flex min-h-[44px] items-center gap-2.5 rounded-md px-2.5 font-sans text-[13px] transition-colors duration-150 ${
               collapsed ? 'justify-center px-0' : ''
             } ${
               activeView === 'home'
@@ -134,12 +134,12 @@ export function LabNavigation({
                 layoutId="lab-sidebar-indicator"
                 transition={LAB_SPRING.tab}
                 aria-hidden="true"
-                className="absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-[var(--lab-vermilion)]"
+                className="absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-[var(--lab-primary,var(--lab-vermilion))]"
               />
             )}
             <LayoutGrid
               className={`h-4 w-4 shrink-0 ${
-                activeView === 'home' ? 'text-[var(--lab-vermilion)]' : 'text-[var(--lab-text-secondary)]'
+                activeView === 'home' ? 'text-[var(--lab-primary,var(--lab-vermilion))]' : 'text-[var(--lab-text-secondary)]'
               }`}
               aria-hidden="true"
             />
@@ -171,7 +171,7 @@ export function LabNavigation({
                     aria-label={tool.name}
                     title={collapsed ? tool.name : undefined}
                     onClick={(e) => handleSelect(e, tool.id)}
-                    className={`relative flex min-h-[40px] items-center gap-2.5 rounded-md px-2.5 font-sans text-[13px] transition-colors duration-150 ${
+                    className={`relative flex min-h-[44px] items-center gap-2.5 rounded-md px-2.5 font-sans text-[13px] transition-colors duration-150 ${
                       collapsed ? 'justify-center px-0' : ''
                     } ${
                       isActive
@@ -184,7 +184,7 @@ export function LabNavigation({
                         layoutId="lab-sidebar-indicator"
                         transition={LAB_SPRING.tab}
                         aria-hidden="true"
-                        className="absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-[var(--lab-vermilion)]"
+                        className="absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-[var(--lab-primary,var(--lab-vermilion))]"
                       />
                     )}
                     <span

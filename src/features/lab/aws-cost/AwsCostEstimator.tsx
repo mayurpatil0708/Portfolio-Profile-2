@@ -12,6 +12,7 @@ import {
   Lightbulb,
   Printer,
   RotateCcw,
+  Share2,
 } from 'lucide-react'
 import type { SharedInfraConfig } from '../shared/labTypes.ts'
 import { getLabTransition } from '../LabMotion.ts'
@@ -40,6 +41,7 @@ export interface AwsCostEstimatorProps {
   onChangeConfig: (c: SharedInfraConfig) => void
   onOpenArchitecture: () => void
   onEstimateEvaluated?: (monthlyUsd: number, config: SharedInfraConfig) => void
+  onShareEstimate?: (monthlyUsd: number) => void
   reducedMotion: boolean
 }
 
@@ -92,6 +94,7 @@ export function AwsCostEstimator({
   onChangeConfig,
   onOpenArchitecture,
   onEstimateEvaluated,
+  onShareEstimate,
   reducedMotion,
 }: AwsCostEstimatorProps) {
   const idPrefix = useId()
@@ -309,6 +312,8 @@ export function AwsCostEstimator({
                 <select
                   id={`${idPrefix}-region`}
                   value={sanitizedConfig.region}
+                  aria-label="AWS region"
+                  aria-describedby={`${idPrefix}-region-helper`}
                   onChange={(e) =>
                     updateField('region', e.target.value as SharedInfraConfig['region'])
                   }
@@ -318,11 +323,19 @@ export function AwsCostEstimator({
                     const spec = REGION_PRICING[regionId]
                     return (
                       <option key={regionId} value={regionId}>
-                        {spec.shortLabel} · {spec.multiplier.toFixed(2)}× ({spec.label})
+                        {spec.cityLabel} · {spec.shortLabel}
                       </option>
                     )
                   })}
                 </select>
+                <p
+                  id={`${idPrefix}-region-helper`}
+                  className="font-mono text-[11.5px] text-[var(--lab-text-secondary)]"
+                >
+                  {REGION_PRICING[sanitizedConfig.region].label} ·{' '}
+                  {REGION_PRICING[sanitizedConfig.region].multiplier.toFixed(2)}× multiplier ·{' '}
+                  {REGION_PRICING[sanitizedConfig.region].note}
+                </p>
               </div>
 
               <div className="space-y-1.5 sm:col-span-2">
@@ -952,6 +965,17 @@ export function AwsCostEstimator({
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Print</span>
               </button>
+
+              {onShareEstimate ? (
+                <button
+                  type="button"
+                  onClick={() => onShareEstimate(estimate.monthlyTotalUsd)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--lab-k8s-blue)]/50 bg-[var(--lab-raised)] px-3 font-mono text-[12px] text-[var(--lab-k8s-blue)] transition-colors hover:border-[var(--lab-k8s-blue)]"
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Share</span>
+                </button>
+              ) : null}
             </div>
           </div>
 

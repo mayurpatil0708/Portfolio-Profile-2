@@ -28,6 +28,7 @@ export interface RegionPricingSpec {
   readonly id: AwsRegionId
   readonly label: string
   readonly shortLabel: string
+  readonly cityLabel: string
   readonly multiplier: number
   readonly note: string
 }
@@ -65,6 +66,7 @@ export const REGION_PRICING: Record<AwsRegionId, RegionPricingSpec> = {
     id: 'us-east-1',
     label: 'US East (N. Virginia)',
     shortLabel: 'us-east-1',
+    cityLabel: 'N. Virginia',
     multiplier: 1.0,
     note: 'Baseline reference multiplier (1.00×).',
   },
@@ -72,6 +74,7 @@ export const REGION_PRICING: Record<AwsRegionId, RegionPricingSpec> = {
     id: 'ap-south-1',
     label: 'Asia Pacific (Mumbai)',
     shortLabel: 'ap-south-1',
+    cityLabel: 'Mumbai',
     multiplier: 1.08,
     note: 'Illustrative regional adjustment (+8% vs us-east-1 baseline).',
   },
@@ -79,6 +82,7 @@ export const REGION_PRICING: Record<AwsRegionId, RegionPricingSpec> = {
     id: 'eu-west-1',
     label: 'Europe (Ireland)',
     shortLabel: 'eu-west-1',
+    cityLabel: 'Ireland',
     multiplier: 1.09,
     note: 'Illustrative regional adjustment (+9% vs us-east-1 baseline).',
   },

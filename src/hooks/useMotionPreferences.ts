@@ -55,7 +55,7 @@ export function useMotionMode(): {
       }
     }
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === MOTION_MODE_KEY) {
+      if (ev.key === MOTION_MODE_KEY || ev.key === null) {
         setMotionModeState(readMotionMode())
       }
     }

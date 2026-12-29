@@ -518,6 +518,98 @@ export function CaseStudyPage({
                 ))}
               </div>
             </section>
+
+            {/* Architecture Decision Records (ADRs) */}
+            {project.adrs && project.adrs.length > 0 && (
+              <section className="border-t border-[var(--border-hairline)] pt-8" aria-labelledby="q5-adrs">
+                <h2
+                  id="q5-adrs"
+                  className="mb-2 font-display text-[25px] font-bold tracking-[-0.02em] text-[var(--text-primary)]"
+                >
+                  Architecture decision records
+                </h2>
+                <p className="mb-4 font-sans text-[14.5px] text-[var(--text-secondary)]">
+                  Documented choices from this implementation, separated clearly from recommended
+                  production improvements.
+                </p>
+                <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+                  {project.adrs.map((adr) => (
+                    <details key={adr.id} className="group">
+                      <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 py-3 font-sans text-[15px] font-semibold text-[var(--text-primary)]">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span>{adr.title}</span>
+                          <span className="border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase text-[var(--accent-steel)]">
+                            {adr.status}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className="h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <div className="space-y-3 pb-5 pt-1 text-[14.5px] leading-[1.58] text-[var(--text-secondary)]">
+                        <p>
+                          <strong className="text-[var(--text-primary)]">Context:</strong>{' '}
+                          <InlineProse text={adr.context} />
+                        </p>
+                        <div>
+                          <strong className="text-[var(--text-primary)]">Alternatives considered:</strong>
+                          <ul className="mt-1 list-disc space-y-1 pl-5">
+                            {adr.alternatives.map((alt) => (
+                              <li key={alt}>
+                                <InlineProse text={alt} />
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        <p>
+                          <strong className="text-[var(--text-primary)]">Chosen approach:</strong>{' '}
+                          <InlineProse text={adr.chosenApproach} />
+                        </p>
+                        <p>
+                          <strong className="text-[var(--text-primary)]">Trade-offs:</strong>{' '}
+                          <InlineProse text={adr.tradeoffs} />
+                        </p>
+                        <p>
+                          <strong className="text-[var(--text-primary)]">Known limits:</strong>{' '}
+                          <InlineProse text={adr.limits} />
+                        </p>
+                        {adr.productionImprovements.length > 0 && (
+                          <div>
+                            <strong className="text-[var(--accent-signal)]">
+                              Recommended production improvements:
+                            </strong>
+                            <ul className="mt-1 list-disc space-y-1 pl-5">
+                              {adr.productionImprovements.map((imp) => (
+                                <li key={imp}>
+                                  <InlineProse text={imp} />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {adr.supportingEvidence.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            {adr.supportingEvidence.map((ev) => (
+                              <a
+                                key={ev.url}
+                                href={ev.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex min-h-[38px] items-center gap-1 font-mono text-[11.5px] text-[var(--accent-steel)] underline underline-offset-4 hover:text-[var(--accent-signal)]"
+                              >
+                                {ev.label}
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
 
           {/* Right Contextual Rail (lg:col-span-5) */}

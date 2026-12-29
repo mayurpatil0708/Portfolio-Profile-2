@@ -33,6 +33,9 @@ export interface PodState {
   ageTicks: number
   restarts: number
   phaseTicks: number
+  waitingReason?: 'CrashLoopBackOff' | 'ImagePullBackOff'
+  imageTag?: string
+  envVars?: Record<string, string>
 }
 
 export interface ClusterEvent {
@@ -110,6 +113,30 @@ export type SimAction =
   | { type: 'CLEAR_EVENTS' }
   | { type: 'RESET_CLUSTER' }
   | { type: 'HYDRATE_STATE'; state: ClusterState }
+  | { type: 'SEED_INCIDENT_POD'; incident: 'crashloop' | 'imagepull'; imageTag?: string }
+  | { type: 'PATCH_POD_CONFIG'; podIdOrName?: string; envVars: Record<string, string> }
+  | { type: 'SET_DEPLOYMENT_IMAGE'; imageTag: string; version?: PodVersion }
+
+export interface DbConnectivityIncidentState {
+  routePrivateToIsolated: boolean
+  allowedPort: number | null
+  sourceSg: 'sg-app-tier' | 'sg-web-tier' | '0.0.0.0/0' | 'sg-stale-bastion' | null
+  appHealthStatus: 'timeout' | 'connected'
+  lastRejectedRule?: string
+}
+
+export interface TimelineEvent {
+  id: string
+  simTime: number
+  source: import('../../../types/portfolio.ts').LabToolId | 'system'
+  severity: 'info' | 'warning' | 'critical' | 'resolved'
+  phase: 'detection' | 'diagnosis' | 'action' | 'recovery' | 'info'
+  title: string
+  explanation: string
+  tool: import('../../../types/portfolio.ts').LabToolId
+  rootEventId?: string
+  incidentId?: string
+}
 
 export interface ClusterMetrics {
   desired: number
@@ -155,6 +182,8 @@ export interface PersistedLabEnvelope {
   monitoringScenario?: import('./labTypes.ts').MonitoringScenarioId
   infraConfig?: import('./labTypes.ts').SharedInfraConfig
   journeyState?: import('./labTypes.ts').JourneyState
+  journeyProgress?: import('./labTypes.ts').JourneyProgressEnvelope
+  incidentHistory?: TimelineEvent[]
 }
 
 export const MIN_REPLICAS = 0

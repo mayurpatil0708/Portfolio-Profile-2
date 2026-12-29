@@ -31,6 +31,7 @@ import {
   getChallengeById,
 } from './challengeRegistry'
 import type { ChallengeEvaluationResult } from './challengeEvaluator'
+import { IncidentTimelinePanel } from './IncidentTimelinePanel'
 
 export interface ChallengeCenterProps {
   completedIds: string[]
@@ -917,6 +918,11 @@ export function ChallengeCenter({
             />
           </div>
         </aside>
+      </div>
+
+      {/* Incident Response Scenarios (6) & Shared Activity Timeline */}
+      <div className="mt-6">
+        <IncidentTimelinePanel onOpenTool={onOpenTool} />
       </div>
 
       {/* Mobile / Tablet Detail Modal Drawer */}

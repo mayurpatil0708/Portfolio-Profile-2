@@ -22,6 +22,7 @@ import type { LabToolId, LabView, TechCategorySpec, TechSkillSpec } from '../../
 import { TechIcon } from '../../../components/TechIcon'
 import { getLabToolById } from '../shared/labRegistry'
 import { CHALLENGE_REGISTRY } from '../challenges/challengeRegistry'
+import { EvidenceRoadmapPanel } from './EvidenceRoadmapPanel'
 
 export interface TechnologyExplorerProps {
   onOpenCaseStudy: (slug: 'devsecops-on-eks' | 'three-tier-aws', node?: string) => void
@@ -865,6 +866,11 @@ export function TechnologyExplorer({
           </div>
         </aside>
       </div>
+
+      <EvidenceRoadmapPanel
+        onOpenCaseStudy={onOpenCaseStudy}
+        onOpenLabTool={onOpenLabTool}
+      />
     </div>
   )
 }
